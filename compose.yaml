@@ -1,0 +1,9 @@
+services:
+  seedspace:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: seedspace:local
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
