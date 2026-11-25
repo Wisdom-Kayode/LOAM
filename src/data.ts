@@ -1,4 +1,4 @@
-import type { ChatMessage, Idea, Profile } from './types'
+import type { ChatSession, Idea, Profile } from './types'
 
 export const profileDefault: Profile = {
   name: 'Maya Lin',
@@ -11,6 +11,7 @@ export const profileDefault: Profile = {
   totalFreezes: 3,
   morningNudge: true,
   resurfaceSeeds: true,
+  customAiName: 'Studio AI',
 }
 
 export const ideasDefault: Idea[] = [
@@ -21,12 +22,14 @@ export const ideasDefault: Idea[] = [
     status: 'scripted',
     tags: ['lighting', 'desk'],
     createdAt: '2026-11-18',
-    scheduledFor: '2026-11-20',
+    scheduledFor: '2026-11-24', // Due today!
+    scheduledTime: '13:00',
     duration: '0:38',
     hook: 'Why your overhead lamp makes desk setups look flat—and one sheer curtain fix.',
     script:
       'HOOK\nWhy your overhead lamp makes desk setups look flat—and one sheer curtain fix.\n\nSETUP\nTurn off the ceiling fixture. Diffuse the morning window with light sheer linen.\n\nVALUE\nAngle your desk 45 degrees toward the glass. The shadows immediately get gentle and dimensional.\n\nCTA\nSave this for your next weekend workspace reset.',
     tagCategory: 'STUDIO',
+    isPinned: true,
   },
   {
     id: '2',
@@ -57,6 +60,8 @@ export const ideasDefault: Idea[] = [
     status: 'seed',
     tags: ['gear', 'routine'],
     createdAt: '2026-11-12',
+    scheduledFor: '2026-11-22', // In past and not posted -> Missed / Red
+    scheduledTime: '11:00',
     duration: '0:45',
     tagCategory: 'GEAR',
   },
@@ -67,7 +72,8 @@ export const ideasDefault: Idea[] = [
     status: 'sprouting',
     tags: ['sketching', 'asmr'],
     createdAt: '2026-11-15',
-    scheduledFor: '2026-11-22',
+    scheduledFor: '2026-11-25', // Within 48 hours -> Approaching / Yellow
+    scheduledTime: '16:00',
     duration: '0:25',
     tagCategory: 'CLAUDE DRAFT',
   },
@@ -79,6 +85,7 @@ export const ideasDefault: Idea[] = [
     tags: ['lighting', 'tutorial'],
     createdAt: '2026-11-10',
     scheduledFor: '2026-11-17',
+    scheduledTime: '10:00',
     duration: '0:38',
     tagCategory: 'ARCHIVE',
   },
@@ -90,29 +97,93 @@ export const ideasDefault: Idea[] = [
     tags: ['stationery', 'asmr'],
     createdAt: '2026-11-11',
     scheduledFor: '2026-11-19',
+    scheduledTime: '15:00',
     duration: '0:25',
     tagCategory: 'ARCHIVE',
   },
+  {
+    id: '8',
+    title: 'Rough desk montage idea',
+    note: 'Discarded clip ideas for the weekly vlog.',
+    status: 'seed',
+    tags: ['vlog'],
+    createdAt: '2026-11-16',
+    isDeleted: true,
+    deletedAt: '2026-11-20T10:00:00.000Z',
+  },
 ]
 
-export const defaultChatMessages: ChatMessage[] = [
+export const defaultChatSessions: ChatSession[] = [
   {
-    id: 'msg-1',
-    sender: 'user',
-    text: 'Turn my "coffee pour audio" seed into a 30-second TikTok hook and shot list.',
-    timestamp: '0:25 EST',
+    id: 'session-1',
+    title: 'Coffee Pour Audio & Room Tone',
+    ideaId: '2',
+    ideaTitle: 'Coffee pour audio',
+    createdAt: '2026-11-22',
+    updatedAt: '2026-11-22 · 0:28 EST',
+    messages: [
+      {
+        id: 'msg-1',
+        sender: 'user',
+        text: 'Turn my "coffee pour audio" seed into a 30-second TikTok hook and shot list.',
+        timestamp: '0:25 EST',
+      },
+      {
+        id: 'msg-2',
+        sender: 'claude',
+        text: 'Here is a clean 30-second script draft designed for natural room sound and calm pacing.',
+        timestamp: '0:28 EST',
+        hook: '"You don\'t need a $400 mic for cozy audio—just a linen tea towel."',
+        shotList: [
+          '0:04 · Lay towel under mug to dampen table ring',
+          '0:12 · Tight overhead pour in natural window light',
+          '0:22 · Quick A/B audio compare before & after',
+        ],
+        isDraft: true,
+      },
+    ],
   },
   {
-    id: 'msg-2',
-    sender: 'claude',
-    text: 'Here is a clean 30-second script draft designed for natural room sound and calm pacing.',
-    timestamp: '0:28 EST',
-    hook: '"You don\'t need a $400 mic for cozy audio—just a linen tea towel."',
-    shotList: [
-      '0:04 · Lay towel under mug to dampen table ring',
-      '0:12 · Tight overhead pour in natural window light',
-      '0:22 · Quick A/B audio compare before & after',
+    id: 'session-2',
+    title: 'Morning Window Light Breakdown',
+    ideaId: '1',
+    ideaTitle: 'Morning light setup',
+    createdAt: '2026-11-23',
+    updatedAt: '2026-11-23 · 14:15 EST',
+    messages: [
+      {
+        id: 'msg-201',
+        sender: 'user',
+        text: 'How can I explain the 45-degree light angle simply without getting too technical?',
+        timestamp: '14:10 EST',
+      },
+      {
+        id: 'msg-202',
+        sender: 'claude',
+        text: 'Frame it like a painter: "Don\'t face the window head-on. Turn slightly sideways so the light kisses one cheek—the shadow is where the story lives."',
+        timestamp: '14:15 EST',
+        hook: '"The single adjustment that made my desk videos stop looking like zoom calls."',
+      },
     ],
-    isDraft: true,
+  },
+  {
+    id: 'session-3',
+    title: 'Creator Consistency Without Burnout',
+    createdAt: '2026-11-24',
+    updatedAt: '2026-11-24 · 02:40 EST',
+    messages: [
+      {
+        id: 'msg-301',
+        sender: 'user',
+        text: 'I want to talk about how having 2 rest days built in actually protects your momentum.',
+        timestamp: '02:35 EST',
+      },
+      {
+        id: 'msg-302',
+        sender: 'claude',
+        text: 'Focus on rhythm instead of pressure. A plant does not grow by being pulled every morning. Rest is part of the photosynthesis.',
+        timestamp: '02:40 EST',
+      },
+    ],
   },
 ]

@@ -1,8 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
-import { defaultChatMessages, ideasDefault, profileDefault } from './data'
-import type { AccentChoice, ChatMessage, Idea, Profile, Status } from './types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { defaultChatSessions, ideasDefault, profileDefault } from './data'
+import type {
+  AccentChoice,
+  AudioRecording,
+  ChatMessage,
+  ChatSession,
+  EventUrgency,
+  Idea,
+  Profile,
+  Status,
+} from './types'
 
-const STORAGE_PREFIX = 'seedspace-v2'
+const STORAGE_PREFIX = 'seedspace-v2.1'
+
+// Reference "today" date for consistency across views
+const REFERENCE_DATE = '2026-11-24'
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
@@ -13,16 +25,87 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
+// Calculate color-coded event urgency
+function getEventUrgency(idea: Idea, todayStr = REFERENCE_DATE): EventUrgency {
+  if (idea.status === 'posted') return 'completed'
+  if (!idea.scheduledFor) return 'future'
+
+  if (idea.scheduledFor === todayStr) {
+    return 'due' // Orange
+  }
+
+  const schedDate = new Date(`${idea.scheduledFor}T23:59:59`)
+  const todayDate = new Date(`${todayStr}T00:00:00`)
+  const diffHours = (schedDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60)
+
+  if (schedDate.getTime() < todayDate.getTime()) {
+    return 'missed' // Red
+  }
+
+  if (diffHours > 0 && diffHours <= 48 + 24) {
+    return 'approaching' // Yellow (within 48h)
+  }
+
+  return 'future'
+}
+
+export function getUrgencyBadge(urgency: EventUrgency) {
+  switch (urgency) {
+    case 'due':
+      return { label: 'DUE TODAY', badgeClass: 'badge-orange', edgeClass: 'edge-orange', dotClass: 'event-dot-orange' }
+    case 'approaching':
+      return { label: 'APPROACHING (48H)', badgeClass: 'badge-yellow', edgeClass: 'edge-yellow', dotClass: 'event-dot-yellow' }
+    case 'missed':
+      return { label: 'MISSED / OVERDUE', badgeClass: 'badge-red', edgeClass: 'edge-red', dotClass: 'event-dot-red' }
+    case 'completed':
+      return { label: 'POSTED', badgeClass: 'badge-green', edgeClass: 'edge-green', dotClass: 'event-dot-green' }
+    default:
+      return { label: 'PLANNED', badgeClass: 'bg-light-surface-container-high dark:bg-dark-surface-container-high', edgeClass: 'border-l-4 border-l-light-outline', dotClass: 'bg-light-outline' }
+  }
+}
+
 export default function App() {
   const [profile, setProfile] = useState<Profile>(() => loadFromStorage('profile', profileDefault))
-  const [ideas, setIdeas] = useState<Idea[]>(() => loadFromStorage('ideas', ideasDefault))
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() =>
-    loadFromStorage('chat', defaultChatMessages)
+  const [ideas, setIdeas] = useState<Idea[]>(() => {
+    const stored = loadFromStorage<Idea[]>('ideas', ideasDefault)
+    // Purge trashed ideas older than 14 days (2 weeks)
+    const now = new Date().getTime()
+    const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000
+    return stored.filter((i) => {
+      if (i.isDeleted && i.deletedAt) {
+        const deletedTime = new Date(i.deletedAt).getTime()
+        if (now - deletedTime > TWO_WEEKS_MS) return false
+      }
+      return true
+    })
+  })
+
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>(() =>
+    loadFromStorage('chat_sessions', defaultChatSessions)
   )
+
   const [activeTab, setActiveTab] = useState<'today' | 'ideas' | 'calendar' | 'streak' | 'claude'>('today')
   const [showSettings, setShowSettings] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
   const [selectedIdea, setSelectedIdea] = useState<Idea | null>(null)
   const [isNewIdea, setIsNewIdea] = useState(false)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  // Active ideas (excluding trash)
+  const activeIdeas = useMemo(() => {
+    return ideas
+      .filter((i) => !i.isDeleted)
+      .sort((a, b) => {
+        // Pinned ideas first
+        if (a.isPinned && !b.isPinned) return -1
+        if (!a.isPinned && b.isPinned) return 1
+        return 0
+      })
+  }, [ideas])
+
+  const trashedIdeas = useMemo(() => {
+    return ideas.filter((i) => i.isDeleted)
+  }, [ideas])
 
   // Sync theme and accent to document
   useEffect(() => {
@@ -41,8 +124,13 @@ export default function App() {
   }, [ideas])
 
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_PREFIX}:chat`, JSON.stringify(chatMessages))
-  }, [chatMessages])
+    localStorage.setItem(`${STORAGE_PREFIX}:chat_sessions`, JSON.stringify(chatSessions))
+  }, [chatSessions])
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg)
+    setTimeout(() => setToastMessage(null), 3500)
+  }
 
   const saveIdea = (updated: Idea) => {
     setIdeas((prev) => {
@@ -54,11 +142,34 @@ export default function App() {
     })
     setSelectedIdea(null)
     setIsNewIdea(false)
+    showToast('Idea saved successfully')
   }
 
-  const deleteIdea = (id: string) => {
+  const trashIdea = (id: string) => {
+    setIdeas((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, isDeleted: true, deletedAt: new Date().toISOString() } : i))
+    )
+    showToast('Moved to Trash (auto-purges in 14 days)')
+  }
+
+  const restoreIdea = (id: string) => {
+    setIdeas((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, isDeleted: false, deletedAt: undefined } : i))
+    )
+    showToast('Idea restored')
+  }
+
+  const permanentlyDeleteIdea = (id: string) => {
     setIdeas((prev) => prev.filter((i) => i.id !== id))
-    setSelectedIdea(null)
+    showToast('Permanently deleted')
+  }
+
+  const togglePinIdea = (id: string) => {
+    setIdeas((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, isPinned: !i.isPinned } : i))
+    )
+    const target = ideas.find((i) => i.id === id)
+    showToast(target?.isPinned ? 'Idea unpinned' : 'Prioritized to top')
   }
 
   const openNewIdeaModal = (initial?: Partial<Idea>) => {
@@ -75,8 +186,18 @@ export default function App() {
     setIsNewIdea(true)
   }
 
+  const aiName = profile.customAiName || 'Studio AI'
+
   return (
     <div className="min-h-screen w-full paper-grain flex flex-col justify-between pb-28 max-w-md mx-auto relative shadow-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 rounded-full font-label text-label-sm shadow-lg flex items-center gap-2">
+          <span className="material-symbols-outlined text-title-md">info</span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       {/* Shared Top Bar */}
       <header className="sticky top-0 z-30 bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-page-margin py-gutter-md flex items-center justify-between">
         <button
@@ -85,6 +206,7 @@ export default function App() {
           onClick={() => {
             setActiveTab('today')
             setShowSettings(false)
+            setShowTrash(false)
           }}
         >
           <svg
@@ -105,32 +227,73 @@ export default function App() {
           <span className="font-headline text-headline-md tracking-tight">SeedSpace</span>
         </button>
 
-        <button
-          type="button"
-          aria-label="Open studio settings"
-          className={`tap-feedback inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-transform duration-state-change ease-state-change ${
-            showSettings
-              ? 'bg-light-primary/15 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary border-light-primary/40'
-              : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface'
-          }`}
-          onClick={() => setShowSettings(!showSettings)}
-        >
-          <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-            tune
-          </span>
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Trash shortcut */}
+          <button
+            type="button"
+            aria-label="View trash"
+            className={`tap-feedback inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-colors relative ${
+              showTrash
+                ? 'bg-light-tertiary/15 text-light-tertiary border-light-tertiary/40'
+                : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface'
+            }`}
+            onClick={() => {
+              setShowTrash(!showTrash)
+              setShowSettings(false)
+            }}
+          >
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              delete
+            </span>
+            {trashedIdeas.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-light-error dark:bg-dark-error text-white text-[10px] font-mono rounded-full flex items-center justify-center">
+                {trashedIdeas.length}
+              </span>
+            )}
+          </button>
+
+          {/* Settings button */}
+          <button
+            type="button"
+            aria-label="Open studio settings"
+            className={`tap-feedback inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-transform duration-state-change ease-state-change ${
+              showSettings
+                ? 'bg-light-primary/15 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary border-light-primary/40'
+                : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface'
+            }`}
+            onClick={() => {
+              setShowSettings(!showSettings)
+              setShowTrash(false)
+            }}
+          >
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              tune
+            </span>
+          </button>
+        </div>
       </header>
 
       {/* Main Screen Content */}
       <main className="flex-1 px-page-margin pt-gutter-xl flex flex-col gap-gutter-lg">
-        {showSettings ? (
-          <SettingsScreen profile={profile} setProfile={setProfile} onClose={() => setShowSettings(false)} />
+        {showTrash ? (
+          <TrashScreen
+            trashedIdeas={trashedIdeas}
+            onRestore={restoreIdea}
+            onDeleteForever={permanentlyDeleteIdea}
+            onClose={() => setShowTrash(false)}
+          />
+        ) : showSettings ? (
+          <SettingsScreen
+            profile={profile}
+            setProfile={setProfile}
+            onClose={() => setShowSettings(false)}
+          />
         ) : (
           <>
             {activeTab === 'today' && (
               <TodayScreen
                 profile={profile}
-                ideas={ideas}
+                ideas={activeIdeas}
                 onSelectIdea={setSelectedIdea}
                 onOpenClaude={() => setActiveTab('claude')}
                 onOpenRhythm={() => setActiveTab('streak')}
@@ -141,16 +304,55 @@ export default function App() {
             )}
 
             {activeTab === 'ideas' && (
-              <IdeasScreen ideas={ideas} onSelectIdea={setSelectedIdea} onNewSeed={() => openNewIdeaModal()} />
+              <IdeasScreen
+                ideas={activeIdeas}
+                onSelectIdea={setSelectedIdea}
+                onNewSeed={() => openNewIdeaModal()}
+                onSwipeDelete={trashIdea}
+                onSwipePrioritize={togglePinIdea}
+                onOpenTrash={() => setShowTrash(true)}
+              />
             )}
 
             {activeTab === 'calendar' && (
-              <CalendarScreen ideas={ideas} onSelectIdea={setSelectedIdea} />
+              <CalendarScreen
+                ideas={activeIdeas}
+                onSelectIdea={setSelectedIdea}
+                onScheduleIdea={(date, ideaOrNew) => {
+                  if (typeof ideaOrNew === 'string') {
+                    // Pick existing idea by id
+                    setIdeas((all) =>
+                      all.map((i) => (i.id === ideaOrNew ? { ...i, scheduledFor: date } : i))
+                    )
+                  } else {
+                    // Create new planned idea
+                    const newIdea: Idea = {
+                      id: crypto.randomUUID(),
+                      title: ideaOrNew.title || 'Scheduled Post',
+                      note: ideaOrNew.note || '',
+                      status: 'scripted',
+                      tags: ['calendar'],
+                      createdAt: new Date().toISOString().slice(0, 10),
+                      scheduledFor: date,
+                      scheduledTime: ideaOrNew.time || '13:00',
+                      duration: '0:30',
+                    }
+                    setIdeas((all) => [newIdea, ...all])
+                  }
+                  showToast(`Scheduled for ${date}`)
+                }}
+                onSwipeComplete={(id) => {
+                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: 'posted' } : i)))
+                  showToast('Marked as Completed')
+                }}
+                onSwipeDelete={trashIdea}
+              />
             )}
 
             {activeTab === 'streak' && (
               <StreakScreen
                 profile={profile}
+                ideas={activeIdeas}
                 onToggleFreeze={() => {
                   setProfile((p) => ({
                     ...p,
@@ -162,32 +364,13 @@ export default function App() {
 
             {activeTab === 'claude' && (
               <ClaudeScreen
-                messages={chatMessages}
-                onSendMessage={(text) => {
-                  const userMsg: ChatMessage = {
-                    id: crypto.randomUUID(),
-                    sender: 'user',
-                    text,
-                    timestamp: 'Just now',
-                  }
-                  const claudeMsg: ChatMessage = {
-                    id: crypto.randomUUID(),
-                    sender: 'claude',
-                    text: `Here is a custom studio beat and hook structured around: "${text}"`,
-                    timestamp: 'Just now',
-                    hook: `"Stop scrolling—here is the exact breakdown for ${text.toLowerCase()}."`,
-                    shotList: [
-                      '0:03 · Strong direct-to-camera hook',
-                      '0:12 · Close-up demonstration of the key setup',
-                      '0:24 · Concise action takeaway for creators',
-                    ],
-                    isDraft: true,
-                  }
-                  setChatMessages((prev) => [...prev, userMsg, claudeMsg])
-                }}
+                aiName={aiName}
+                sessions={chatSessions}
+                ideas={activeIdeas}
+                onSaveSessions={setChatSessions}
                 onMoveToScripted={(hook, note) => {
                   openNewIdeaModal({
-                    title: 'Script from Claude',
+                    title: 'Script from AI Studio',
                     hook,
                     note,
                     status: 'scripted',
@@ -209,18 +392,19 @@ export default function App() {
           <button
             type="button"
             className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'today' && !showSettings
+              activeTab === 'today' && !showSettings && !showTrash
                 ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
             onClick={() => {
               setActiveTab('today')
               setShowSettings(false)
+              setShowTrash(false)
             }}
           >
             <span
               className="material-symbols-outlined text-title-lg"
-              style={activeTab === 'today' && !showSettings ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              style={activeTab === 'today' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               today
@@ -231,18 +415,19 @@ export default function App() {
           <button
             type="button"
             className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'ideas' && !showSettings
+              activeTab === 'ideas' && !showSettings && !showTrash
                 ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
             onClick={() => {
               setActiveTab('ideas')
               setShowSettings(false)
+              setShowTrash(false)
             }}
           >
             <span
               className="material-symbols-outlined text-title-lg"
-              style={activeTab === 'ideas' && !showSettings ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              style={activeTab === 'ideas' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               spa
@@ -253,18 +438,19 @@ export default function App() {
           <button
             type="button"
             className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'calendar' && !showSettings
+              activeTab === 'calendar' && !showSettings && !showTrash
                 ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
             onClick={() => {
               setActiveTab('calendar')
               setShowSettings(false)
+              setShowTrash(false)
             }}
           >
             <span
               className="material-symbols-outlined text-title-lg"
-              style={activeTab === 'calendar' && !showSettings ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              style={activeTab === 'calendar' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               calendar_month
@@ -275,18 +461,19 @@ export default function App() {
           <button
             type="button"
             className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'streak' && !showSettings
+              activeTab === 'streak' && !showSettings && !showTrash
                 ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
             onClick={() => {
               setActiveTab('streak')
               setShowSettings(false)
+              setShowTrash(false)
             }}
           >
             <span
               className="material-symbols-outlined text-title-lg"
-              style={activeTab === 'streak' && !showSettings ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              style={activeTab === 'streak' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               eco
@@ -297,23 +484,24 @@ export default function App() {
           <button
             type="button"
             className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'claude' && !showSettings
+              activeTab === 'claude' && !showSettings && !showTrash
                 ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
             onClick={() => {
               setActiveTab('claude')
               setShowSettings(false)
+              setShowTrash(false)
             }}
           >
             <span
               className="material-symbols-outlined text-title-lg"
-              style={activeTab === 'claude' && !showSettings ? { fontVariationSettings: "'FILL' 1" } : undefined}
+              style={activeTab === 'claude' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               auto_awesome
             </span>
-            <span className="font-label text-label-sm">Claude</span>
+            <span className="font-label text-label-sm">{aiName.split(' ')[0]}</span>
           </button>
         </div>
       </nav>
@@ -337,7 +525,7 @@ export default function App() {
             setIsNewIdea(false)
           }}
           onSave={saveIdea}
-          onDelete={deleteIdea}
+          onDelete={trashIdea}
         />
       )}
     </div>
@@ -345,7 +533,85 @@ export default function App() {
 }
 
 /* =========================================================================
-   1. TODAY SCREEN (Matches Stitch node_494178016390167968)
+   SWIPEABLE CARD COMPONENT
+   ========================================================================= */
+function SwipeableCard({
+  children,
+  onSwipeLeft,
+  onSwipeRight,
+  leftLabel = 'Delete',
+  rightLabel = 'Prioritize',
+}: {
+  children: React.ReactNode
+  onSwipeLeft?: () => void
+  onSwipeRight?: () => void
+  leftLabel?: string
+  rightLabel?: string
+}) {
+  const [offsetX, setOffsetX] = useState(0)
+  const startX = useRef(0)
+  const isDragging = useRef(false)
+
+  const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
+    isDragging.current = true
+    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
+    startX.current = clientX
+  }
+
+  const handleTouchMove = (e: React.TouchEvent | React.MouseEvent) => {
+    if (!isDragging.current) return
+    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
+    const diff = clientX - startX.current
+    // Constrain offset
+    if (Math.abs(diff) < 140) {
+      setOffsetX(diff)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    if (!isDragging.current) return
+    isDragging.current = false
+    if (offsetX < -65 && onSwipeLeft) {
+      onSwipeLeft()
+    } else if (offsetX > 65 && onSwipeRight) {
+      onSwipeRight()
+    }
+    setOffsetX(0)
+  }
+
+  return (
+    <div className="swipe-item-wrapper">
+      {/* Right Reveal (Delete) */}
+      <div className="swipe-action-reveal-right">
+        <span className="material-symbols-outlined text-title-md mr-1">delete</span>
+        {leftLabel}
+      </div>
+
+      {/* Left Reveal (Prioritize/Pin) */}
+      <div className="swipe-action-reveal-left">
+        <span className="material-symbols-outlined text-title-md mr-1">push_pin</span>
+        {rightLabel}
+      </div>
+
+      <div
+        className="swipe-content"
+        style={{ transform: `translateX(${offsetX}px)` }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onMouseDown={handleTouchStart}
+        onMouseMove={handleTouchMove}
+        onMouseUp={handleTouchEnd}
+        onMouseLeave={handleTouchEnd}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/* =========================================================================
+   1. TODAY SCREEN (With Total Count Board & Yellow/Orange Events)
    ========================================================================= */
 function TodayScreen({
   profile,
@@ -366,13 +632,25 @@ function TodayScreen({
   const resurfacedSeed = ideas.find((i) => i.isResurfaced) || ideas[1]
   const isPostedToday = todayIdea?.status === 'posted'
 
+  // Metric calculation for Total Count Board
+  const totalIdeas = ideas.length
+  const totalInProgress = ideas.filter((i) => i.status !== 'posted').length
+  const totalPosted = ideas.filter((i) => i.status === 'posted').length
+
+  // Filter Yellow (Approaching) and Orange (Due Today) events
+  const actionItems = useMemo(() => {
+    return ideas
+      .map((idea) => ({ idea, urgency: getEventUrgency(idea) }))
+      .filter(({ urgency }) => urgency === 'due' || urgency === 'approaching')
+  }, [ideas])
+
   return (
     <>
       {/* Greeting & Almanac Date */}
       <section className="stagger-1 flex items-end justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            FRI · NOV 20 · STUDIO LOG
+            TUE · NOV 24 · STUDIO LOG
           </span>
           <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface text-balance">
             Morning, {profile.name.split(' ')[0]}
@@ -381,15 +659,43 @@ function TodayScreen({
 
         {/* Engraved Almanac Folio Crest */}
         <div
-          className="relative w-12 h-12 flex items-center justify-center text-light-primary/70 dark:text-dark-primary/70 shrink-0"
+          className="relative w-12 h-12 flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0"
           aria-hidden="true"
         >
           <svg className="w-12 h-12 seal-spin" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1">
             <circle cx="24" cy="24" r="21" strokeDasharray="2 3" />
             <circle cx="24" cy="24" r="16" strokeOpacity="0.45" />
           </svg>
-          <span className="absolute font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
+          <span className="absolute font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums font-semibold">
             {profile.streakDays}
+          </span>
+        </div>
+      </section>
+
+      {/* Total Count Board */}
+      <section className="stagger-1 grid grid-cols-3 gap-2">
+        <div className="card card-elevated p-3 text-center">
+          <span className="font-mono text-mono-lg font-semibold text-light-primary dark:text-dark-primary tabular-nums">
+            {totalIdeas}
+          </span>
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
+            Total Ideas
+          </span>
+        </div>
+        <div className="card card-elevated p-3 text-center">
+          <span className="font-mono text-mono-lg font-semibold text-orange-600 dark:text-orange-400 tabular-nums">
+            {totalInProgress}
+          </span>
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
+            In Progress
+          </span>
+        </div>
+        <div className="card card-elevated p-3 text-center">
+          <span className="font-mono text-mono-lg font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+            {totalPosted}
+          </span>
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
+            Posted
           </span>
         </div>
       </section>
@@ -401,9 +707,9 @@ function TodayScreen({
             <span className="font-mono text-mono-md font-semibold tabular-nums">{profile.streakDays}d</span>
           </div>
           <div className="flex flex-col">
-            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Active rhythm</span>
+            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Posting rhythm</span>
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              2 of {profile.weeklyGoal} posts this week · {profile.freezeCredits} freezes
+              {totalPosted} posted · {profile.freezeCredits} freeze credits left
             </span>
           </div>
         </div>
@@ -415,6 +721,48 @@ function TodayScreen({
           Rhythm
         </button>
       </section>
+
+      {/* Yellow & Orange Action Events Section */}
+      {actionItems.length > 0 && (
+        <section className="stagger-2 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              ACTION NEEDED (DUE & APPROACHING)
+            </span>
+            <span className="font-mono text-mono-sm tabular-nums text-light-primary dark:text-dark-primary">
+              {actionItems.length} POSTS
+            </span>
+          </div>
+
+          {actionItems.map(({ idea, urgency }) => {
+            const badge = getUrgencyBadge(urgency)
+            return (
+              <div
+                key={idea.id}
+                role="button"
+                tabIndex={0}
+                className={`card card-elevated ${badge.edgeClass} p-3 flex flex-col gap-1 cursor-pointer tap-feedback`}
+                onClick={() => onSelectIdea(idea)}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${badge.badgeClass}`}>
+                    {badge.label}
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {idea.scheduledTime ? `At ${idea.scheduledTime}` : 'All day'}
+                  </span>
+                </div>
+                <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  {idea.title}
+                </h3>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-1">
+                  {idea.note}
+                </p>
+              </div>
+            )
+          })}
+        </section>
+      )}
 
       {/* Today's Focus Card */}
       {todayIdea && (
@@ -535,24 +883,51 @@ function TodayScreen({
 }
 
 /* =========================================================================
-   2. IDEAS SCREEN (Matches Stitch node_15788415667593214502)
+   2. IDEAS SCREEN (With Synchronized Sliding Tabs, Swiping & Audio Notes)
    ========================================================================= */
 function IdeasScreen({
   ideas,
   onSelectIdea,
   onNewSeed,
+  onSwipeDelete,
+  onSwipePrioritize,
+  onOpenTrash,
 }: {
   ideas: Idea[]
   onSelectIdea: (i: Idea) => void
   onNewSeed: () => void
+  onSwipeDelete: (id: string) => void
+  onSwipePrioritize: (id: string) => void
+  onOpenTrash: () => void
 }) {
   const [stageIdx, setStageIdx] = useState(0)
   const stages: Status[] = ['seed', 'sprouting', 'scripted', 'posted']
   const stageLabels = ['Seed', 'Sprout', 'Script', 'Post']
 
+  const kanbanRef = useRef<HTMLDivElement>(null)
+
   const stageCounts = useMemo(() => {
     return stages.map((s) => ideas.filter((i) => i.status === s).length)
   }, [ideas])
+
+  // Synchronize category highlight when user scrolls through columns
+  const handleKanbanScroll = () => {
+    if (!kanbanRef.current) return
+    const scrollLeft = kanbanRef.current.scrollLeft
+    const colWidth = 304 // 288px width + 16px gap
+    const newIdx = Math.round(scrollLeft / colWidth)
+    if (newIdx >= 0 && newIdx < 4 && newIdx !== stageIdx) {
+      setStageIdx(newIdx)
+    }
+  }
+
+  // Smooth scroll to column when clicking category head
+  const handleTabClick = (idx: number) => {
+    setStageIdx(idx)
+    if (kanbanRef.current) {
+      kanbanRef.current.scrollTo({ left: idx * 304, behavior: 'smooth' })
+    }
+  }
 
   return (
     <>
@@ -564,19 +939,29 @@ function IdeasScreen({
           </span>
           <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">Idea Bank</h1>
         </div>
-        <button
-          type="button"
-          className="tap-feedback inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm transition-transform duration-state-change ease-state-change"
-          onClick={onNewSeed}
-        >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-            add
-          </span>
-          <span className="font-label text-label-md">New seed</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="tap-feedback inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm transition-transform duration-state-change ease-state-change"
+            onClick={onNewSeed}
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              add
+            </span>
+            <span className="font-label text-label-md">New seed</span>
+          </button>
+        </div>
       </section>
 
-      {/* Stage Filter Pills with Sliding Indicator */}
+      {/* Swipe Instructions Hint */}
+      <div className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-between px-1">
+        <span>Swipe right to pin · Swipe left to trash</span>
+        <button type="button" onClick={onOpenTrash} className="text-light-primary dark:text-dark-primary underline">
+          Open Trash
+        </button>
+      </div>
+
+      {/* Connected Sliding Stage Selector */}
       <div className="stagger-2">
         <div
           role="tablist"
@@ -603,7 +988,7 @@ function IdeasScreen({
                   ? 'text-light-primary dark:text-dark-primary font-semibold'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
-              onClick={() => setStageIdx(idx)}
+              onClick={() => handleTabClick(idx)}
             >
               <span className="font-label text-label-sm tabular-nums">
                 {stageLabels[idx]} {stageCounts[idx]}
@@ -613,8 +998,12 @@ function IdeasScreen({
         </div>
       </div>
 
-      {/* Kanban Columns (Horizontal Snap Scroll) */}
-      <section className="stagger-2 flex gap-gutter-md overflow-x-auto no-scrollbar pb-gutter-md snap-x snap-mandatory scroll-smooth -mx-page-margin px-page-margin">
+      {/* Kanban Columns (Horizontal Snap Scroll with Scroll Listener) */}
+      <section
+        ref={kanbanRef}
+        onScroll={handleKanbanScroll}
+        className="stagger-2 flex gap-gutter-md overflow-x-auto no-scrollbar pb-gutter-md snap-x snap-mandatory scroll-smooth -mx-page-margin px-page-margin"
+      >
         {stages.map((st, idx) => {
           const colIdeas = ideas.filter((i) => i.status === st)
           return (
@@ -640,39 +1029,72 @@ function IdeasScreen({
                 </div>
               ) : (
                 colIdeas.map((idea) => (
-                  <div
+                  <SwipeableCard
                     key={idea.id}
-                    role="button"
-                    tabIndex={0}
-                    className={`tap-feedback rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container p-gutter-md flex flex-col gap-gutter-sm shadow-sm transition-transform duration-state-change cursor-pointer ${
-                      idea.isResurfaced
-                        ? 'resurface-pulse border border-light-tertiary/40 dark:border-dark-tertiary/40'
-                        : 'border border-light-outline-variant/60 dark:border-dark-outline-variant/60'
-                    }`}
-                    onClick={() => onSelectIdea(idea)}
+                    onSwipeLeft={() => onSwipeDelete(idea.id)}
+                    onSwipeRight={() => onSwipePrioritize(idea.id)}
+                    leftLabel="Trash"
+                    rightLabel={idea.isPinned ? 'Unpin' : 'Pin'}
                   >
-                    <div className="flex items-center justify-between gap-gutter-xs">
-                      <span
-                        className={`font-mono text-mono-sm uppercase px-gutter-xs py-gutter-xs rounded-sm border ${
-                          idea.isResurfaced
-                            ? 'border-light-tertiary/30 dark:border-dark-tertiary/30 text-light-tertiary dark:text-dark-tertiary'
-                            : 'border-light-outline-variant/40 text-light-primary dark:text-dark-primary'
-                        }`}
-                      >
-                        {idea.tagCategory || (idea.isResurfaced ? `RESURFACE · ${idea.daysAgo || 18}D` : 'NOTE')}
-                      </span>
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        {idea.duration || '0:30'}
-                      </span>
-                    </div>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      className={`tap-feedback rounded-md p-gutter-md flex flex-col gap-gutter-sm shadow-sm transition-transform duration-state-change cursor-pointer border ${
+                        idea.isPinned
+                          ? 'border-amber-500/60 bg-amber-50/30 dark:bg-amber-950/20'
+                          : idea.isResurfaced
+                          ? 'resurface-pulse border-light-tertiary/40 dark:border-dark-tertiary/40 bg-light-surface-container-lowest dark:bg-dark-surface-container'
+                          : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container'
+                      }`}
+                      onClick={() => onSelectIdea(idea)}
+                    >
+                      <div className="flex items-center justify-between gap-gutter-xs">
+                        <div className="flex items-center gap-1">
+                          {idea.isPinned && (
+                            <span className="material-symbols-outlined text-[15px] text-amber-600 dark:text-amber-400">
+                              push_pin
+                            </span>
+                          )}
+                          <span
+                            className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded-sm border ${
+                              idea.isResurfaced
+                                ? 'border-light-tertiary/30 dark:border-dark-tertiary/30 text-light-tertiary dark:text-dark-tertiary'
+                                : 'border-light-outline-variant/40 text-light-primary dark:text-dark-primary'
+                            }`}
+                          >
+                            {idea.tagCategory || (idea.isResurfaced ? `RESURFACE · ${idea.daysAgo || 18}D` : 'NOTE')}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {idea.audioRecording && (
+                            <span className="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary">
+                              mic
+                            </span>
+                          )}
+                          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            {idea.duration || '0:30'}
+                          </span>
+                        </div>
+                      </div>
 
-                    <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                      {idea.title}
-                    </h3>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty line-clamp-2">
-                      {idea.note}
-                    </p>
-                  </div>
+                      <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                        {idea.title}
+                      </h3>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty line-clamp-2">
+                        {idea.note}
+                      </p>
+
+                      {/* Audio voice recording player attached */}
+                      {idea.audioRecording && (
+                        <div
+                          className="mt-1 p-2 rounded bg-light-surface-container dark:bg-dark-surface-container-high flex items-center gap-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <audio controls src={idea.audioRecording.dataUrl} className="w-full h-8" />
+                        </div>
+                      )}
+                    </div>
+                  </SwipeableCard>
                 ))
               )}
             </div>
@@ -684,26 +1106,160 @@ function IdeasScreen({
 }
 
 /* =========================================================================
-   3. CALENDAR SCREEN (Matches Stitch node_6145888976983710967)
+   TRASH SCREEN (Retrievable Trash with 14-day Auto-Purge)
+   ========================================================================= */
+function TrashScreen({
+  trashedIdeas,
+  onRestore,
+  onDeleteForever,
+  onClose,
+}: {
+  trashedIdeas: Idea[]
+  onRestore: (id: string) => void
+  onDeleteForever: (id: string) => void
+  onClose: () => void
+}) {
+  return (
+    <>
+      <section className="flex items-center justify-between">
+        <div className="flex flex-col gap-gutter-xs">
+          <span className="font-mono text-mono-sm uppercase text-light-error dark:text-dark-error">
+            TRASH AREA · 14-DAY RETENTION
+          </span>
+          <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">Trash</h1>
+        </div>
+        <button
+          type="button"
+          className="tap-feedback px-gutter-md py-gutter-xs rounded-full border border-light-outline-variant font-label text-label-md"
+          onClick={onClose}
+        >
+          Back
+        </button>
+      </section>
+
+      <div className="p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <p>Deleted ideas are retained here for 14 days before being permanently removed.</p>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        {trashedIdeas.length === 0 ? (
+          <div className="py-12 text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="material-symbols-outlined text-4xl mb-2 opacity-50">delete_outline</span>
+            <p className="font-body text-body-md">Your trash is empty.</p>
+          </div>
+        ) : (
+          trashedIdeas.map((idea) => {
+            const deletedTime = idea.deletedAt ? new Date(idea.deletedAt).getTime() : new Date().getTime()
+            const daysLeft = Math.max(1, 14 - Math.floor((new Date().getTime() - deletedTime) / (1000 * 60 * 60 * 24)))
+
+            return (
+              <article
+                key={idea.id}
+                className="card card-elevated p-3 border-l-4 border-l-light-error flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-title text-title-md">{idea.title || 'Untitled idea'}</span>
+                  <span className="font-mono text-[10px] uppercase text-light-error dark:text-dark-error">
+                    Auto-purges in {daysLeft}d
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+                  {idea.note}
+                </p>
+                <div className="pt-2 border-t border-light-outline-variant/40 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    className="btn-pill-sm text-light-primary dark:text-dark-primary border-light-primary"
+                    onClick={() => onRestore(idea.id)}
+                  >
+                    Restore
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pill-sm text-light-error dark:text-dark-error border-light-error"
+                    onClick={() => onDeleteForever(idea.id)}
+                  >
+                    Delete Forever
+                  </button>
+                </div>
+              </article>
+            )
+          })
+        )}
+      </div>
+    </>
+  )
+}
+
+/* =========================================================================
+   3. CALENDAR SCREEN (Responsive Months, Color Dots & Date Planning Popup)
    ========================================================================= */
 function CalendarScreen({
   ideas,
   onSelectIdea,
+  onScheduleIdea,
+  onSwipeComplete,
+  onSwipeDelete,
 }: {
   ideas: Idea[]
   onSelectIdea: (i: Idea) => void
+  onScheduleIdea: (date: string, ideaOrNew: string | { title: string; note: string; time: string }) => void
+  onSwipeComplete: (id: string) => void
+  onSwipeDelete: (id: string) => void
 }) {
-  const daysHeader = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-  const emptyLead = Array.from({ length: 6 })
-  const daysInMonth = Array.from({ length: 30 }, (_, i) => i + 1)
+  // Real date state for month navigation
+  const [calendarDate, setCalendarDate] = useState(() => new Date(2026, 10, 1)) // Nov 2026
+  const [selectedPlanDate, setSelectedPlanDate] = useState<string | null>(null)
 
-  const postedDays = [1, 3, 5, 8, 10, 13, 15, 17, 19]
-  const plannedDays = [20, 22, 24, 27]
-  const freezeDays = [12]
+  const daysHeader = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+
+  const year = calendarDate.getFullYear()
+  const month = calendarDate.getMonth()
+
+  // Month navigation
+  const prevMonth = () => {
+    setCalendarDate(new Date(year, month - 1, 1))
+  }
+  const nextMonth = () => {
+    setCalendarDate(new Date(year, month + 1, 1))
+  }
+
+  const monthName = calendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+
+  // Days in month calculation
+  const totalDays = new Date(year, month + 1, 0).getDate()
+  const firstDayIndex = (new Date(year, month, 1).getDay() + 6) % 7 // Monday = 0
+  const emptyLead = Array.from({ length: firstDayIndex })
+  const daysInMonth = Array.from({ length: totalDays }, (_, i) => i + 1)
+
+  // Map ideas to scheduled dates
+  const eventsByDate = useMemo(() => {
+    const map: Record<string, { idea: Idea; urgency: EventUrgency }[]> = {}
+    ideas.forEach((idea) => {
+      if (idea.scheduledFor) {
+        if (!map[idea.scheduledFor]) map[idea.scheduledFor] = []
+        map[idea.scheduledFor].push({ idea, urgency: getEventUrgency(idea) })
+      }
+    })
+    return map
+  }, [ideas])
+
+  // All scheduled ledger items
+  const scheduledLedger = useMemo(() => {
+    return ideas
+      .filter((i) => i.scheduledFor)
+      .sort((a, b) => (a.scheduledFor! > b.scheduledFor! ? 1 : -1))
+  }, [ideas])
+
+  const counts = useMemo(() => {
+    const posted = ideas.filter((i) => i.status === 'posted').length
+    const planned = ideas.filter((i) => i.scheduledFor && i.status !== 'posted').length
+    return { posted, planned }
+  }, [ideas])
 
   return (
     <>
-      {/* Month Header */}
+      {/* Month Header with Responsive Navigation */}
       <section className="stagger-1 flex items-end justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <span className="inline-flex items-center gap-gutter-xs font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
@@ -717,10 +1273,10 @@ function CalendarScreen({
             >
               <path d="M10.5 2.5A5.5 5.5 0 1 0 13.5 11.5A4.5 4.5 0 0 1 10.5 2.5Z" />
             </svg>
-            9 POSTED · 4 PLANNED
+            {counts.posted} POSTED · {counts.planned} PLANNED
           </span>
           <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
-            November 2026
+            {monthName}
           </h1>
         </div>
         <div className="flex items-center gap-gutter-xs">
@@ -728,6 +1284,7 @@ function CalendarScreen({
             type="button"
             aria-label="Previous month"
             className="tap-feedback w-9 h-9 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center text-light-on-surface dark:text-dark-on-surface transition-transform duration-state-change"
+            onClick={prevMonth}
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               chevron_left
@@ -737,6 +1294,7 @@ function CalendarScreen({
             type="button"
             aria-label="Next month"
             className="tap-feedback w-9 h-9 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center text-light-on-surface dark:text-dark-on-surface transition-transform duration-state-change"
+            onClick={nextMonth}
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               chevron_right
@@ -761,118 +1319,274 @@ function CalendarScreen({
           ))}
 
           {daysInMonth.map((day) => {
-            const isToday = day === 20
-            const isPosted = postedDays.includes(day)
-            const isPlanned = plannedDays.includes(day)
-            const isFreeze = freezeDays.includes(day)
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+            const isToday = dateStr === REFERENCE_DATE
+            const dayEvents = eventsByDate[dateStr] || []
 
             return (
               <div
                 key={day}
-                className={`flex flex-col items-center py-gutter-xs ${
+                role="button"
+                tabIndex={0}
+                className={`flex flex-col items-center py-gutter-xs cursor-pointer rounded transition-colors hover:bg-light-surface-container dark:hover:bg-dark-surface-container ${
                   isToday
                     ? 'rounded-md bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/40 dark:border-dark-primary/40 sage-glow'
                     : ''
                 }`}
+                onClick={() => setSelectedPlanDate(dateStr)}
               >
                 <span
                   className={`font-mono text-mono-sm tabular-nums ${
                     isToday
                       ? 'font-semibold text-light-primary dark:text-dark-primary'
-                      : isFreeze
-                      ? 'text-light-tertiary dark:text-dark-tertiary'
                       : 'text-light-on-surface dark:text-dark-on-surface'
                   }`}
                 >
                   {day}
                 </span>
 
-                {isPosted && <span className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary mt-gutter-xs" />}
-                {isPlanned && (
-                  <span className="w-1.5 h-1.5 rounded-full border border-light-primary dark:border-dark-primary mt-gutter-xs" />
-                )}
-                {isFreeze && <span className="w-1.5 h-1.5 rounded-full bg-light-tertiary dark:bg-dark-tertiary mt-gutter-xs" />}
+                {/* Color-coded event dots */}
+                <div className="flex items-center justify-center gap-1 mt-1 min-h-[6px]">
+                  {dayEvents.map(({ idea, urgency }) => {
+                    const badge = getUrgencyBadge(urgency)
+                    return <span key={idea.id} className={`w-1.5 h-1.5 rounded-full ${badge.dotClass}`} />
+                  })}
+                </div>
               </div>
             )
           })}
         </div>
 
-        {/* Legend */}
-        <div className="pt-gutter-sm border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-between text-light-on-surface-variant dark:text-dark-on-surface-variant text-body-sm">
-          <div className="flex items-center gap-gutter-xs">
-            <span className="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" />
-            <span className="font-mono text-mono-sm">Posted</span>
+        {/* Color Code Legend */}
+        <div className="pt-gutter-sm border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 grid grid-cols-2 gap-2 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full event-dot-orange" />
+            <span>Due (Today)</span>
           </div>
-          <div className="flex items-center gap-gutter-xs">
-            <span className="w-2 h-2 rounded-full border border-light-primary dark:border-dark-primary" />
-            <span className="font-mono text-mono-sm">Planned</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full event-dot-yellow" />
+            <span>Approaching (&lt;48h)</span>
           </div>
-          <div className="flex items-center gap-gutter-xs">
-            <span className="w-2 h-2 rounded-full bg-light-tertiary dark:bg-dark-tertiary" />
-            <span className="font-mono text-mono-sm">Freeze</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full event-dot-red" />
+            <span>Missed / Overdue</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full event-dot-green" />
+            <span>Completed (Posted)</span>
           </div>
         </div>
       </section>
 
-      {/* Upcoming & Selected Ledger */}
+      {/* Schedule Ledger with Color Edge & Swipe */}
       <section className="flex flex-col gap-gutter-sm">
         <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          SCHEDULE LEDGER
+          SCHEDULE LEDGER (SWIPE TO POST OR REMOVE)
         </span>
 
-        <article
-          role="button"
-          tabIndex={0}
-          className="tap-feedback rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-md flex items-center justify-between gap-gutter-md cursor-pointer"
-          onClick={() => onSelectIdea(ideas[0])}
-        >
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
-              TODAY · 1:00 PM
-            </span>
-            <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Morning light setup
-            </h2>
-          </div>
-          <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-primary/30 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary">
-            SCRIPTED
-          </span>
-        </article>
+        {scheduledLedger.length === 0 ? (
+          <p className="text-body-sm text-light-on-surface-variant text-center py-4">No scheduled events.</p>
+        ) : (
+          scheduledLedger.map((idea) => {
+            const urgency = getEventUrgency(idea)
+            const badge = getUrgencyBadge(urgency)
 
-        <article
-          role="button"
-          tabIndex={0}
-          className="tap-feedback rounded-md bg-light-surface-container-low/80 dark:bg-dark-surface-container/80 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-md flex items-center justify-between gap-gutter-md cursor-pointer"
-          onClick={() => onSelectIdea(ideas[4] || ideas[0])}
-        >
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              SUN NOV 22 · 4:00 PM
-            </span>
-            <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Notebook flip-through
-            </h2>
-          </div>
-          <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            SPROUTING
-          </span>
-        </article>
+            return (
+              <SwipeableCard
+                key={idea.id}
+                onSwipeLeft={() => onSwipeDelete(idea.id)}
+                onSwipeRight={() => onSwipeComplete(idea.id)}
+                leftLabel="Trash"
+                rightLabel="Post"
+              >
+                <article
+                  role="button"
+                  tabIndex={0}
+                  className={`card card-elevated ${badge.edgeClass} p-3 flex items-center justify-between gap-gutter-md cursor-pointer tap-feedback`}
+                  onClick={() => onSelectIdea(idea)}
+                >
+                  <div className="flex flex-col gap-1">
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                      {idea.scheduledFor} {idea.scheduledTime ? `· ${idea.scheduledTime}` : ''}
+                    </span>
+                    <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      {idea.title}
+                    </h2>
+                  </div>
+                  <span className={`font-mono text-[10px] uppercase px-2 py-0.5 rounded ${badge.badgeClass}`}>
+                    {badge.label}
+                  </span>
+                </article>
+              </SwipeableCard>
+            )
+          })
+        )}
       </section>
+
+      {/* Date Planning Popup Modal */}
+      {selectedPlanDate && (
+        <PlanDateModal
+          date={selectedPlanDate}
+          ideas={ideas.filter((i) => !i.isDeleted)}
+          onClose={() => setSelectedPlanDate(null)}
+          onScheduleIdea={(chosen) => {
+            onScheduleIdea(selectedPlanDate, chosen)
+            setSelectedPlanDate(null)
+          }}
+        />
+      )}
     </>
   )
 }
 
+/* Modal for planning on a specific date */
+function PlanDateModal({
+  date,
+  ideas,
+  onClose,
+  onScheduleIdea,
+}: {
+  date: string
+  ideas: Idea[]
+  onClose: () => void
+  onScheduleIdea: (chosen: string | { title: string; note: string; time: string }) => void
+}) {
+  const [mode, setMode] = useState<'pick' | 'new'>('pick')
+  const [selectedIdeaId, setSelectedIdeaId] = useState(ideas[0]?.id || '')
+  const [newTitle, setNewTitle] = useState('')
+  const [newNote, setNewNote] = useState('')
+  const [newTime, setNewTime] = useState('13:00')
+
+  const unscheduledIdeas = ideas.filter((i) => i.status !== 'posted')
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-sm bg-light-surface dark:bg-dark-surface rounded-xl p-5 border border-light-outline-variant/60 shadow-xl flex flex-col gap-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="flex items-center justify-between border-b border-light-outline-variant/40 pb-2">
+          <div>
+            <span className="font-mono text-[11px] text-light-primary uppercase">PLAN FOR DATE</span>
+            <h3 className="font-headline text-headline-md">{date}</h3>
+          </div>
+          <button type="button" onClick={onClose} className="icon-btn w-8 h-8">
+            <span className="material-symbols-outlined text-title-md">close</span>
+          </button>
+        </header>
+
+        <div className="grid grid-cols-2 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container gap-1">
+          <button
+            type="button"
+            className={`py-1 rounded-full font-label text-label-sm ${
+              mode === 'pick' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
+            }`}
+            onClick={() => setMode('pick')}
+          >
+            Pick from Bank
+          </button>
+          <button
+            type="button"
+            className={`py-1 rounded-full font-label text-label-sm ${
+              mode === 'new' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
+            }`}
+            onClick={() => setMode('new')}
+          >
+            Create New
+          </button>
+        </div>
+
+        {mode === 'pick' ? (
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-mono text-mono-sm text-light-on-surface-variant">SELECT IDEA</span>
+              <select
+                className="p-2 rounded border border-light-outline-variant/60 bg-light-surface-container-low text-body-md"
+                value={selectedIdeaId}
+                onChange={(e) => setSelectedIdeaId(e.target.value)}
+              >
+                {unscheduledIdeas.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.title} ({i.status})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn-primary py-2 mt-2"
+              onClick={() => {
+                if (selectedIdeaId) onScheduleIdea(selectedIdeaId)
+              }}
+            >
+              Schedule for {date}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            <input
+              type="text"
+              placeholder="Post title"
+              className="p-2 rounded border border-light-outline-variant/60 bg-light-surface-container-low text-body-md"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <textarea
+              placeholder="Notes or hook..."
+              rows={2}
+              className="p-2 rounded border border-light-outline-variant/60 bg-light-surface-container-low text-body-md"
+              value={newNote}
+              onChange={(e) => setNewNote(e.target.value)}
+            />
+            <label className="flex items-center justify-between text-body-sm">
+              <span className="font-mono text-mono-sm">TIME</span>
+              <input
+                type="time"
+                className="p-1 rounded border border-light-outline-variant/60 bg-light-surface-container-low font-mono"
+                value={newTime}
+                onChange={(e) => setNewTime(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-primary py-2 mt-2"
+              onClick={() => {
+                if (newTitle.trim()) {
+                  onScheduleIdea({ title: newTitle.trim(), note: newNote, time: newTime })
+                }
+              }}
+            >
+              Add Scheduled Post
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /* =========================================================================
-   4. STREAK SCREEN (Matches Stitch node_4006118426255902988)
+   4. STREAK SCREEN (With Scheduled Posting Fulfillment Log)
    ========================================================================= */
 function StreakScreen({
   profile,
+  ideas,
   onToggleFreeze,
 }: {
   profile: Profile
+  ideas: Idea[]
   onToggleFreeze: () => void
 }) {
   const [freezeUsed, setFreezeUsed] = useState(false)
+
+  // Ideas actually posted on scheduled posting days
+  const postedIdeas = useMemo(() => {
+    return ideas.filter((i) => i.status === 'posted')
+  }, [ideas])
+
+  // Count scheduled posts on rhythm
+  const scheduledFulfillments = postedIdeas.length
+
   const weekDays = [
     { label: 'M', state: 'empty' },
     { label: 'T', state: 'check' },
@@ -888,7 +1602,7 @@ function StreakScreen({
       {/* Page Header */}
       <section className="stagger-1 flex flex-col gap-gutter-xs">
         <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          FLEXIBLE RHYTHM · {profile.weeklyGoal} / WEEK
+          SCHEDULED POSTING RHYTHM · {profile.weeklyGoal} / WEEK
         </span>
         <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
           Studio Rhythm
@@ -917,11 +1631,12 @@ function StreakScreen({
               strokeDasharray="2 4"
             />
             <circle
+              className="ring-draw"
               cx="60"
               cy="60"
               r="52"
               fill="none"
-              className="stroke-light-primary dark:stroke-dark-primary ring-draw"
+              stroke="var(--primary)"
               strokeWidth="4"
               strokeDasharray="326.7"
               strokeDashoffset="78"
@@ -945,73 +1660,49 @@ function StreakScreen({
               {profile.streakDays}
             </span>
             <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              DAYS
+              POSTING STREAK
             </span>
           </div>
         </div>
 
         <div className="flex flex-col gap-gutter-xs">
           <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-            Rooted & steady
+            Rooted in actual posts
           </h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty">
-            Rest days are built into your 3-post rhythm—missed days never reset your progress.
+            Streak is measured by fulfilling scheduled posts on your creator rhythm, not mere daily site visits.
           </p>
         </div>
       </section>
 
-      {/* This Week's Ledger */}
-      <section className="stagger-2 rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container/85 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-md">
-        <header className="flex items-center justify-between">
+      {/* Scheduled Posts Log */}
+      <section className="stagger-2 flex flex-col gap-2">
+        <div className="flex items-center justify-between">
           <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            THIS WEEK
+            POSTED ON SCHEDULE ({postedIdeas.length})
           </span>
-          <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
-            2 / {profile.weeklyGoal} POSTED
+          <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
+            RHYTHM LOG
           </span>
-        </header>
-
-        <div className="grid grid-cols-7 gap-gutter-xs text-center">
-          {weekDays.map((d, i) => (
-            <div key={i} className="flex flex-col items-center gap-gutter-xs">
-              <span
-                className={`font-mono text-mono-sm ${
-                  d.state === 'today'
-                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
-              >
-                {d.label}
-              </span>
-
-              {d.state === 'check' && (
-                <span className="w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
-                  <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                    check
-                  </span>
-                </span>
-              )}
-
-              {d.state === 'empty' && (
-                <span className="w-8 h-8 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-center font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  —
-                </span>
-              )}
-
-              {d.state === 'today' && (
-                <span className="w-8 h-8 rounded-full border-2 border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 flex items-center justify-center font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                  ·
-                </span>
-              )}
-
-              {d.state === 'dashed' && (
-                <span className="w-8 h-8 rounded-full border border-dashed border-light-primary/60 dark:border-dark-primary/60 flex items-center justify-center font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                  ·
-                </span>
-              )}
-            </div>
-          ))}
         </div>
+
+        {postedIdeas.map((idea) => (
+          <article
+            key={idea.id}
+            className="card card-elevated p-3 border-l-4 border-l-emerald-600 flex items-center justify-between gap-3"
+          >
+            <div className="flex flex-col gap-0.5">
+              <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold uppercase">
+                {idea.scheduledFor ? `Scheduled: ${idea.scheduledFor}` : 'Completed'}
+              </span>
+              <h3 className="font-title text-title-md">{idea.title}</h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-1">{idea.note}</p>
+            </div>
+            <span className="badge-green px-2 py-0.5 rounded text-[10px] font-mono shrink-0">
+              POSTED
+            </span>
+          </article>
+        ))}
       </section>
 
       {/* Freeze Credits Card */}
@@ -1029,7 +1720,7 @@ function StreakScreen({
         </header>
 
         <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-          Pause your posting rhythm for a busy shoot or rest day without breaking your 14-day streak.
+          Pause your posting rhythm for a busy shoot or rest day without breaking your posting streak.
         </p>
 
         <footer className="pt-gutter-sm border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-between">
@@ -1053,174 +1744,343 @@ function StreakScreen({
 }
 
 /* =========================================================================
-   5. CLAUDE SCREEN (Matches Stitch node_14444060313627766997)
+   5. CLAUDE SCREEN (RENAMED TO STUDIO AI / CREATIVE LAB WITH CHAT SESSIONS & IDEA PICKER)
    ========================================================================= */
 function ClaudeScreen({
-  messages,
-  onSendMessage,
+  aiName,
+  sessions,
+  ideas,
+  onSaveSessions,
   onMoveToScripted,
 }: {
-  messages: ChatMessage[]
-  onSendMessage: (text: string) => void
+  aiName: string
+  sessions: ChatSession[]
+  ideas: Idea[]
+  onSaveSessions: React.Dispatch<React.SetStateAction<ChatSession[]>>
   onMoveToScripted: (hook: string, note: string) => void
 }) {
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [showNewChatPicker, setShowNewChatPicker] = useState(false)
+  const [pickerCategory, setPickerCategory] = useState<Status>('seed')
   const [inputText, setInputText] = useState('')
-  const promptChips = ['Expand a seed', 'Draft 30s hook', 'Trend pulse']
 
-  const handleSend = () => {
-    if (!inputText.trim()) return
-    onSendMessage(inputText.trim())
+  const activeSession = sessions.find((s) => s.id === activeSessionId)
+
+  const handleStartNewSessionWithIdea = (idea?: Idea) => {
+    const newSession: ChatSession = {
+      id: crypto.randomUUID(),
+      title: idea ? `Studio: ${idea.title}` : 'Studio Session',
+      ideaId: idea?.id,
+      ideaTitle: idea?.title,
+      createdAt: new Date().toISOString().slice(0, 10),
+      updatedAt: 'Just now',
+      messages: idea
+        ? [
+            {
+              id: crypto.randomUUID(),
+              sender: 'claude',
+              text: `I've pulled up your idea "${idea.title}". Would you like to craft a 2-second hook, design an ASMR shot list, or structure the beats?`,
+              timestamp: 'Just now',
+              hook: idea.hook,
+            },
+          ]
+        : [
+            {
+              id: crypto.randomUUID(),
+              sender: 'claude',
+              text: "Welcome to your studio brainstorm. What creative concept are you developing today?",
+              timestamp: 'Just now',
+            },
+          ],
+    }
+
+    onSaveSessions((prev) => [newSession, ...prev])
+    setActiveSessionId(newSession.id)
+    setShowNewChatPicker(false)
+  }
+
+  const handleSendMessage = () => {
+    if (!inputText.trim() || !activeSessionId) return
+    const userText = inputText.trim()
     setInputText('')
+
+    const userMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: 'user',
+      text: userText,
+      timestamp: 'Just now',
+    }
+
+    const aiMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: 'claude',
+      text: `Here is a studio concept around: "${userText}"`,
+      timestamp: 'Just now',
+      hook: `"Stop scrolling—here is the exact breakdown for ${userText.toLowerCase()}."`,
+      shotList: [
+        '0:03 · Direct opening hook to the lens',
+        '0:12 · Close-up demonstration in natural light',
+        '0:24 · Concise action takeaway for creators',
+      ],
+      isDraft: true,
+    }
+
+    onSaveSessions((prev) =>
+      prev.map((s) =>
+        s.id === activeSessionId
+          ? {
+              ...s,
+              updatedAt: 'Just now',
+              messages: [...s.messages, userMsg, aiMsg],
+            }
+          : s
+      )
+    )
   }
 
   return (
     <>
-      {/* Assistant Header */}
-      <section className="flex items-center justify-between border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 pb-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-mono text-mono-sm uppercase text-light-primary dark:text-dark-primary">
-            CLAUDE · STUDIO HELPER
-          </span>
-          <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            Script & Research
-          </h1>
-        </div>
-        <span className="inline-flex items-center gap-gutter-xs font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <span className="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary orb-breathe" />
-          READY
-        </span>
-      </section>
-
-      {/* Quick Prompt Chips */}
-      <div className="flex flex-wrap gap-gutter-xs">
-        {promptChips.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            className="tap-feedback px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/70 dark:border-dark-outline-variant/70 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface transition-transform duration-state-change"
-            onClick={() => onSendMessage(chip)}
-          >
-            <span>{chip}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Chat Thread */}
-      <div className="flex flex-col gap-gutter-md flex-1">
-        {messages.map((msg) =>
-          msg.sender === 'user' ? (
-            <div
-              key={msg.id}
-              className="self-end max-w-xs rounded-lg rounded-br-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-gutter-md py-gutter-md"
+      {/* Session View or List View */}
+      {activeSession ? (
+        <div className="flex flex-col gap-4">
+          <header className="flex items-center justify-between border-b border-light-outline-variant/50 pb-2">
+            <button
+              type="button"
+              className="flex items-center gap-1 font-label text-label-md text-light-primary"
+              onClick={() => setActiveSessionId(null)}
             >
-              <p className="font-body text-body-md text-pretty">{msg.text}</p>
+              <span className="material-symbols-outlined text-title-md">arrow_back</span>
+              <span>All Sessions</span>
+            </button>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant line-clamp-1 max-w-[180px]">
+              {activeSession.title}
+            </span>
+          </header>
+
+          {/* Messages */}
+          <div className="flex flex-col gap-3">
+            {activeSession.messages.map((msg) =>
+              msg.sender === 'user' ? (
+                <div key={msg.id} className="chat-bubble-user text-body-md self-end">
+                  {msg.text}
+                </div>
+              ) : (
+                <article key={msg.id} className="card card-elevated p-3.5 flex flex-col gap-2">
+                  <header className="flex items-center justify-between">
+                    <span className="font-mono text-mono-sm uppercase text-light-primary">
+                      {aiName.toUpperCase()} · DRAFT
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                      {msg.timestamp}
+                    </span>
+                  </header>
+
+                  <p className="font-body text-body-md">{msg.text}</p>
+
+                  {msg.hook && (
+                    <div className="p-2 rounded bg-light-surface-container dark:bg-dark-surface-container">
+                      <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
+                        HOOK (0:00–0:04)
+                      </span>
+                      <p className="font-body text-body-md font-semibold">{msg.hook}</p>
+                    </div>
+                  )}
+
+                  {msg.shotList && (
+                    <div className="pt-2 border-t border-light-outline-variant/40 flex flex-col gap-1 text-body-sm">
+                      <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
+                        SHOT LIST
+                      </span>
+                      {msg.shotList.map((s, idx) => (
+                        <p key={idx} className="font-mono text-mono-sm text-light-on-surface-variant">
+                          {s}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  <footer className="pt-2 border-t border-light-outline-variant/40 flex items-center justify-between">
+                    <button
+                      type="button"
+                      className="font-label text-label-md text-light-on-surface-variant"
+                      onClick={() => {
+                        if (navigator.clipboard) {
+                          navigator.clipboard.writeText(`${msg.hook || ''}\n\n${msg.shotList?.join('\n') || ''}`)
+                        }
+                      }}
+                    >
+                      Copy Script
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary py-1 px-3 text-label-sm border-light-primary text-light-primary"
+                      onClick={() => onMoveToScripted(msg.hook || activeSession.title, msg.text)}
+                    >
+                      Move to Scripted
+                    </button>
+                  </footer>
+                </article>
+              )
+            )}
+          </div>
+
+          {/* Composer */}
+          <div className="composer-bar sticky bottom-20">
+            <input
+              type="text"
+              placeholder={`Ask ${aiName}...`}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+            />
+            <button
+              type="button"
+              className="w-8 h-8 rounded-full bg-light-primary text-white flex items-center justify-center shrink-0"
+              onClick={handleSendMessage}
+            >
+              <span className="material-symbols-outlined text-title-md">arrow_upward</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Sessions List View */
+        <div className="flex flex-col gap-4 relative">
+          <header className="flex items-center justify-between border-b border-light-outline-variant/50 pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-mono text-mono-sm uppercase text-light-primary">CREATIVE LAB</span>
+              <h1 className="font-headline text-display-lg-mobile">{aiName}</h1>
             </div>
-          ) : (
-            <article
-              key={msg.id}
-              className="rounded-lg bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-gutter-lg flex flex-col gap-gutter-md shadow-sm"
-            >
-              <header className="flex items-center justify-between">
-                <span className="font-mono text-mono-sm uppercase text-light-primary dark:text-dark-primary">
-                  CLAUDE · DRAFT
-                </span>
-                <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  {msg.timestamp}
-                </span>
-              </header>
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant/60">
+              <span className="w-2 h-2 rounded-full bg-light-primary orb-breathe" />
+              READY
+            </span>
+          </header>
 
-              <div className="flex flex-col gap-gutter-sm">
-                {msg.hook && (
-                  <div>
-                    <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      HOOK (0:00–0:04)
-                    </span>
-                    <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">
-                      {msg.hook}
-                    </p>
-                  </div>
+          <div className="flex flex-col gap-2">
+            <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant">
+              PAST SESSIONS ({sessions.length})
+            </span>
+
+            {sessions.map((session) => (
+              <article
+                key={session.id}
+                role="button"
+                tabIndex={0}
+                className="card card-elevated p-3.5 flex flex-col gap-1 cursor-pointer tap-feedback hover:border-light-primary"
+                onClick={() => setActiveSessionId(session.id)}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-title text-title-md">{session.title}</h3>
+                  <span className="font-mono text-[11px] text-light-on-surface-variant">
+                    {session.updatedAt}
+                  </span>
+                </div>
+                {session.ideaTitle && (
+                  <span className="font-mono text-[10px] text-light-primary">
+                    Linked to: {session.ideaTitle}
+                  </span>
                 )}
+                <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-1">
+                  {session.messages[session.messages.length - 1]?.text || 'No messages yet.'}
+                </p>
+              </article>
+            ))}
+          </div>
 
-                {msg.shotList && (
-                  <div className="pt-gutter-sm border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-col gap-gutter-xs">
-                    <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      SHOT LIST
-                    </span>
-                    {msg.shotList.map((shot, idx) => (
-                      <p
-                        key={idx}
-                        className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums"
-                      >
-                        {shot}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <footer className="pt-gutter-sm border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-between gap-gutter-sm">
-                <button
-                  type="button"
-                  className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                  onClick={() => {
-                    if (navigator.clipboard) {
-                      navigator.clipboard.writeText(`${msg.hook}\n\n${msg.shotList?.join('\n')}`)
-                    }
-                  }}
-                >
-                  Copy script
-                </button>
-                <button
-                  type="button"
-                  className="tap-feedback px-gutter-md py-gutter-xs rounded-full bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/30 dark:border-dark-primary/30 font-label text-label-md text-light-primary dark:text-dark-primary transition-transform duration-state-change"
-                  onClick={() => onMoveToScripted(msg.hook || '', msg.text)}
-                >
-                  Move to Scripted
-                </button>
-              </footer>
-            </article>
-          )
-        )}
-
-        {/* Shimmer Suggestion Preview */}
-        <div className="rounded-md shimmer-sheen border border-light-outline-variant/50 dark:border-dark-outline-variant/50 p-gutter-md flex items-center gap-gutter-sm">
-          <span className="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">
-            auto_awesome
-          </span>
-          <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-            Drafting alternate opening hooks and quiet lighting beats...
-          </span>
+          {/* Floating Animated New Chat Button */}
+          <button
+            type="button"
+            aria-label="Start new session"
+            className="fab-pulse fixed bottom-24 right-6 z-40 w-14 h-14 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shadow-2xl transition-transform"
+            onClick={() => setShowNewChatPicker(true)}
+          >
+            <span className="material-symbols-outlined text-3xl">auto_awesome</span>
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Composer Bar */}
-      <div className="rounded-full bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
-        <input
-          type="text"
-          aria-label="Ask Claude"
-          placeholder="Ask Claude to expand, script, or research..."
-          className="flex-1 bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 outline-none"
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-        />
-        <button
-          type="button"
-          aria-label="Send message"
-          className="tap-feedback w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0"
-          onClick={handleSend}
-        >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-            arrow_upward
-          </span>
-        </button>
-      </div>
+      {/* New Session Picker Modal with 4 Categories */}
+      {showNewChatPicker && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowNewChatPicker(false)}>
+          <div
+            className="w-full max-w-sm bg-light-surface dark:bg-dark-surface rounded-xl p-5 border border-light-outline-variant/60 shadow-xl flex flex-col gap-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="flex items-center justify-between border-b border-light-outline-variant/40 pb-2">
+              <div>
+                <span className="font-mono text-[11px] text-light-primary uppercase">NEW SESSION</span>
+                <h3 className="font-headline text-headline-md">Select Topic</h3>
+              </div>
+              <button type="button" onClick={() => setShowNewChatPicker(false)} className="icon-btn w-8 h-8">
+                <span className="material-symbols-outlined text-title-md">close</span>
+              </button>
+            </header>
+
+            <button
+              type="button"
+              className="p-3 rounded-lg border border-dashed border-light-primary/60 text-light-primary font-label text-label-md flex items-center justify-center gap-2 tap-feedback hover:bg-light-primary/10"
+              onClick={() => handleStartNewSessionWithIdea(undefined)}
+            >
+              <span className="material-symbols-outlined">chat</span>
+              Freeform Studio Brainstorm
+            </button>
+
+            <span className="font-mono text-[11px] text-light-on-surface-variant uppercase text-center">
+              — OR WORK ON AN EXISTING IDEA —
+            </span>
+
+            {/* 4 Category Filter Tabs */}
+            <div className="grid grid-cols-4 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container gap-1">
+              {(['seed', 'sprouting', 'scripted', 'posted'] as Status[]).map((st) => {
+                const count = ideas.filter((i) => i.status === st).length
+                const labels: Record<Status, string> = { seed: 'Seed', sprouting: 'Sprout', scripted: 'Script', posted: 'Post' }
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`py-1 rounded-full font-label text-[11px] text-center ${
+                      pickerCategory === st
+                        ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm'
+                        : 'text-light-on-surface-variant'
+                    }`}
+                    onClick={() => setPickerCategory(st)}
+                  >
+                    {labels[st]} {count}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Ideas in Category */}
+            <div className="flex flex-col gap-2 max-h-52 overflow-y-auto">
+              {ideas.filter((i) => i.status === pickerCategory).length === 0 ? (
+                <p className="text-body-sm text-light-on-surface-variant text-center py-4">No ideas in this category.</p>
+              ) : (
+                ideas
+                  .filter((i) => i.status === pickerCategory)
+                  .map((idea) => (
+                    <div
+                      key={idea.id}
+                      role="button"
+                      tabIndex={0}
+                      className="p-2.5 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low hover:border-light-primary cursor-pointer flex flex-col gap-0.5"
+                      onClick={() => handleStartNewSessionWithIdea(idea)}
+                    >
+                      <h4 className="font-title text-title-md">{idea.title}</h4>
+                      <p className="font-body text-[12px] text-light-on-surface-variant line-clamp-1">{idea.note}</p>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 /* =========================================================================
-   6. SETTINGS SCREEN (Matches Stitch node_13385785131572159551)
+   6. SETTINGS SCREEN
    ========================================================================= */
 function SettingsScreen({
   profile,
@@ -1273,6 +2133,20 @@ function SettingsScreen({
         <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
           SOLO
         </span>
+      </section>
+
+      {/* AI Assistant Rename Option */}
+      <section className="rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container/85 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-2">
+        <h2 className="font-title text-title-md">AI Studio Name</h2>
+        <input
+          type="text"
+          className="p-2 rounded border border-light-outline-variant/60 bg-light-surface-container-lowest text-body-md"
+          value={profile.customAiName || 'Studio AI'}
+          onChange={(e) => setProfile((p) => ({ ...p, customAiName: e.target.value }))}
+        />
+        <small className="font-body text-[11px] text-light-on-surface-variant">
+          Personalize the name of your creative thinking partner.
+        </small>
       </section>
 
       {/* Appearance: Light / Dark */}
@@ -1343,63 +2217,12 @@ function SettingsScreen({
           ))}
         </div>
       </section>
-
-      {/* Studio Preferences */}
-      <section className="rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 border border-light-outline-variant/70 dark:border-dark-outline-variant/70 divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant/50">
-        <div className="p-gutter-lg flex items-center justify-between gap-gutter-md">
-          <div className="flex flex-col">
-            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Gentle morning nudge
-            </span>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              Daily quiet reminder at 9:30 AM
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={profile.morningNudge}
-            className={`w-11 h-6 rounded-full p-1 flex items-center transition-colors duration-state-change ${
-              profile.morningNudge
-                ? 'bg-light-primary dark:bg-dark-primary justify-end'
-                : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest justify-start'
-            }`}
-            onClick={() => setProfile((p) => ({ ...p, morningNudge: !p.morningNudge }))}
-          >
-            <span className="w-4 h-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary" />
-          </button>
-        </div>
-
-        <div className="p-gutter-lg flex items-center justify-between gap-gutter-md">
-          <div className="flex flex-col">
-            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-              Resurface old seeds
-            </span>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              Bring back untouched notes after 14 days
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={profile.resurfaceSeeds}
-            className={`w-11 h-6 rounded-full p-1 flex items-center transition-colors duration-state-change ${
-              profile.resurfaceSeeds
-                ? 'bg-light-primary dark:bg-dark-primary justify-end'
-                : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest justify-start'
-            }`}
-            onClick={() => setProfile((p) => ({ ...p, resurfaceSeeds: !p.resurfaceSeeds }))}
-          >
-            <span className="w-4 h-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary" />
-          </button>
-        </div>
-      </section>
     </>
   )
 }
 
 /* =========================================================================
-   7. IDEA DRAWER / COMPOSER
+   7. IDEA DRAWER / COMPOSER (With Speech-To-Text & Voice Recording)
    ========================================================================= */
 function IdeaDrawer({
   idea,
@@ -1416,6 +2239,128 @@ function IdeaDrawer({
 }) {
   const [draft, setDraft] = useState<Idea>(idea)
   const [drawerTab, setDrawerTab] = useState<'details' | 'ai'>('details')
+
+  // Speech-to-text state
+  const [isListening, setIsListening] = useState(false)
+  const recognitionRef = useRef<any>(null)
+
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<any>(null)
+
+  // Clean up on unmount
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) recognitionRef.current.stop()
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current)
+    }
+  }, [])
+
+  // 2.1: Live Speech to Text function
+  const toggleSpeechRecognition = () => {
+    if (isListening) {
+      if (recognitionRef.current) recognitionRef.current.stop()
+      setIsListening(false)
+      return
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRecognition) {
+      alert('Speech recognition is not supported in this browser. Please use the Voice Recording option.')
+      return
+    }
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.continuous = true
+      recognition.interimResults = true
+      recognition.lang = navigator.language || 'en-US'
+
+      recognition.onstart = () => setIsListening(true)
+      recognition.onend = () => setIsListening(false)
+      recognition.onerror = () => setIsListening(false)
+
+      recognition.onresult = (event: any) => {
+        let transcript = ''
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          transcript += event.results[i][0].transcript
+        }
+        if (transcript.trim()) {
+          setDraft((prev) => ({
+            ...prev,
+            title: prev.title ? prev.title : transcript.slice(0, 40),
+            note: prev.note ? `${prev.note} ${transcript}` : transcript,
+          }))
+        }
+      }
+
+      recognitionRef.current = recognition
+      recognition.start()
+    } catch {
+      setIsListening(false)
+    }
+  }
+
+  // 2.2: Voice Recording function
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      audioChunksRef.current = []
+      const recorder = new MediaRecorder(stream)
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          const base64Audio = reader.result as string
+          setDraft((prev) => ({
+            ...prev,
+            audioRecording: {
+              dataUrl: base64Audio,
+              duration: recordingSeconds,
+              recordedAt: new Date().toISOString(),
+            },
+          }))
+        }
+        reader.readAsDataURL(audioBlob)
+
+        // Stop media tracks
+        stream.getTracks().forEach((track) => track.stop())
+        clearInterval(recordingTimerRef.current)
+        setIsRecording(false)
+        setRecordingSeconds(0)
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setIsRecording(true)
+
+      setRecordingSeconds(0)
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((sec) => sec + 1)
+      }, 1000)
+    } catch {
+      alert('Microphone access denied or not available.')
+    }
+  }
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const deleteVoiceRecording = () => {
+    setDraft((prev) => ({ ...prev, audioRecording: undefined }))
+  }
 
   const generateScript = () => {
     const script = `HOOK\n${
@@ -1457,6 +2402,64 @@ function IdeaDrawer({
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
+
+          {/* Quick Capture Voice Toolbar: Speech-to-Text & Voice Recording */}
+          <div className="p-3 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container flex flex-col gap-2">
+            <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
+              QUICK CAPTURE OPTIONS
+            </span>
+            <div className="flex items-center gap-2">
+              {/* 2.1: Speech-to-text toggle */}
+              <button
+                type="button"
+                className={`flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border transition-colors ${
+                  isListening
+                    ? 'bg-red-500 text-white border-red-500 record-pulse'
+                    : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
+                }`}
+                onClick={toggleSpeechRecognition}
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  {isListening ? 'graphic_eq' : 'mic'}
+                </span>
+                <span>{isListening ? 'Listening...' : 'Speech to Text'}</span>
+              </button>
+
+              {/* 2.2: Voice recorder button */}
+              {!isRecording ? (
+                <button
+                  type="button"
+                  className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface"
+                  onClick={startVoiceRecording}
+                >
+                  <span className="material-symbols-outlined text-[17px]">fiber_manual_record</span>
+                  <span>Record Voice</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-red-600 text-white border-red-600 record-pulse"
+                  onClick={stopVoiceRecording}
+                >
+                  <span className="material-symbols-outlined text-[17px]">stop</span>
+                  <span>Stop ({recordingSeconds}s)</span>
+                </button>
+              )}
+            </div>
+
+            {/* Live Audio Recording Player if recorded */}
+            {draft.audioRecording && (
+              <div className="mt-2 p-2 rounded bg-light-surface-lowest dark:bg-dark-surface-container-high flex flex-col gap-1 border border-light-outline-variant/40">
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span>VOICE NOTE ATTACHED</span>
+                  <button type="button" onClick={deleteVoiceRecording} className="text-red-500 hover:underline">
+                    Remove
+                  </button>
+                </div>
+                <audio controls src={draft.audioRecording.dataUrl} className="w-full h-8" />
+              </div>
+            )}
+          </div>
 
           {/* Drawer Tabs */}
           <div className="flex gap-gutter-lg border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs">
@@ -1516,17 +2519,31 @@ function IdeaDrawer({
                 </select>
               </label>
 
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  SCHEDULE DATE
-                </span>
-                <input
-                  type="date"
-                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
-                  value={draft.scheduledFor || ''}
-                  onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value })}
-                />
-              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    DATE
+                  </span>
+                  <input
+                    type="date"
+                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                    value={draft.scheduledFor || ''}
+                    onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value })}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    TIME
+                  </span>
+                  <input
+                    type="time"
+                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary font-mono"
+                    value={draft.scheduledTime || '13:00'}
+                    onChange={(e) => setDraft({ ...draft, scheduledTime: e.target.value })}
+                  />
+                </label>
+              </div>
 
               {!isNew && (
                 <div className="pt-gutter-md">
@@ -1535,7 +2552,7 @@ function IdeaDrawer({
                     className="text-light-error dark:text-dark-error text-body-sm font-label"
                     onClick={() => onDelete(draft.id)}
                   >
-                    Delete idea
+                    Move to Trash
                   </button>
                 </div>
               )}
