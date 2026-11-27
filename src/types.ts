@@ -64,3 +64,14 @@ export interface ChatSession {
   ideaTitle?: string
   messages: ChatMessage[]
 }
+
+export interface UserSession {
+  isAuthenticated: boolean
+  isGuest: boolean
+  user?: {
+    name: string
+    email: string
+    avatar?: string
+  }
+}
+

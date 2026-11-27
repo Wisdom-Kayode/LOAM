@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultChatSessions, ideasDefault, profileDefault } from './data'
+import { LandingPage } from './LandingPage'
 import type {
   AccentChoice,
   AudioRecording,
@@ -9,6 +10,7 @@ import type {
   Idea,
   Profile,
   Status,
+  UserSession,
 } from './types'
 
 const STORAGE_PREFIX = 'seedspace-v2.1'
@@ -49,7 +51,7 @@ function getEventUrgency(idea: Idea, todayStr = REFERENCE_DATE): EventUrgency {
   return 'future'
 }
 
-export function getUrgencyBadge(urgency: EventUrgency) {
+function getUrgencyBadge(urgency: EventUrgency) {
   switch (urgency) {
     case 'due':
       return { label: 'DUE TODAY', badgeClass: 'badge-orange', edgeClass: 'edge-orange', dotClass: 'event-dot-orange' }
@@ -82,6 +84,10 @@ export default function App() {
 
   const [chatSessions, setChatSessions] = useState<ChatSession[]>(() =>
     loadFromStorage('chat_sessions', defaultChatSessions)
+  )
+
+  const [session, setSession] = useState<UserSession | null>(() =>
+    loadFromStorage<UserSession | null>('user_session', null)
   )
 
   const [activeTab, setActiveTab] = useState<'today' | 'ideas' | 'calendar' | 'streak' | 'claude'>('today')
@@ -186,7 +192,40 @@ export default function App() {
     setIsNewIdea(true)
   }
 
+  const handleEnterApp = (isGuest: boolean, user?: { name: string; email: string }) => {
+    const newSession: UserSession = {
+      isAuthenticated: !isGuest,
+      isGuest,
+      user: user || { name: profile.name, email: 'creator@seedspace.app' },
+    }
+    setSession(newSession)
+    localStorage.setItem(`${STORAGE_PREFIX}:user_session`, JSON.stringify(newSession))
+    if (user?.name) {
+      setProfile((prev) => ({ ...prev, name: user.name }))
+    }
+    showToast(isGuest ? 'Entered as Guest Creator' : `Welcome back, ${user?.name || profile.name}!`)
+  }
+
+  const handleExitToLanding = () => {
+    setSession(null)
+    localStorage.removeItem(`${STORAGE_PREFIX}:user_session`)
+    setShowSettings(false)
+    setShowTrash(false)
+  }
+
   const aiName = profile.customAiName || 'Studio AI'
+
+  if (!session) {
+    return (
+      <LandingPage
+        profile={profile}
+        onToggleTheme={() => {
+          setProfile((prev) => ({ ...prev, dark: !prev.dark }))
+        }}
+        onEnterApp={handleEnterApp}
+      />
+    )
+  }
 
   return (
     <div className="min-h-screen w-full paper-grain flex flex-col justify-between pb-28 max-w-md mx-auto relative shadow-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
@@ -228,6 +267,20 @@ export default function App() {
         </button>
 
         <div className="flex items-center gap-2">
+          {/* Visitor / Landing view button */}
+          <button
+            type="button"
+            title="Switch to Visitor / Landing Page view"
+            aria-label="Visitor landing page"
+            className="tap-feedback inline-flex items-center gap-1.5 h-10 px-3 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface text-xs font-semibold hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+            onClick={handleExitToLanding}
+          >
+            <span className="material-symbols-outlined text-sm" aria-hidden="true">
+              public
+            </span>
+            <span className="hidden sm:inline">Landing</span>
+          </button>
+
           {/* Trash shortcut */}
           <button
             type="button"
@@ -287,6 +340,7 @@ export default function App() {
             profile={profile}
             setProfile={setProfile}
             onClose={() => setShowSettings(false)}
+            onExitToLanding={handleExitToLanding}
           />
         ) : (
           <>
@@ -2086,10 +2140,12 @@ function SettingsScreen({
   profile,
   setProfile,
   onClose,
+  onExitToLanding,
 }: {
   profile: Profile
   setProfile: React.Dispatch<React.SetStateAction<Profile>>
   onClose: () => void
+  onExitToLanding?: () => void
 }) {
   const accents: { id: AccentChoice; label: string; swatchClass: string }[] = [
     { id: 'sage', label: 'Sage', swatchClass: 'bg-accent-sage' },
@@ -2216,6 +2272,24 @@ function SettingsScreen({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Visitor Landing Page & Session Management */}
+      <section className="rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container/85 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-3">
+        <div className="flex flex-col gap-gutter-xs">
+          <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Visitor View & Preview</h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Preview what first-time visitors see before signing in, or test the landing page onboarding.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onExitToLanding}
+          className="tap-feedback py-2.5 px-4 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-semibold text-xs flex items-center justify-center gap-2 hover:bg-light-surface-container-high transition-colors"
+        >
+          <span className="material-symbols-outlined text-sm">public</span>
+          <span>Switch to Visitor Landing Page</span>
+        </button>
       </section>
     </>
   )
