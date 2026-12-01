@@ -1,10 +1,21 @@
 {
-  "name": "SeedSpace",
-  "short_name": "SeedSpace",
-  "description": "Grow every content idea from seed to post.",
+  "name": "LOAM — Creator Studio",
+  "short_name": "LOAM",
+  "description": "Grow every content idea from raw voice spark to published post.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f7f3",
-  "theme_color": "#28302c",
-  "icons": []
+  "background_color": "#FDF9EC",
+  "theme_color": "#5C2E0E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/logos/loam-icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
 }

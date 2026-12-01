@@ -2,7 +2,7 @@ import type { ChatSession, Idea, Profile } from './types'
 
 export const profileDefault: Profile = {
   name: 'Maya Lin',
-  handle: '@mayalin.studio',
+  handle: '@mayalin.loam',
   weeklyGoal: 3,
   dark: false,
   accent: 'sage',

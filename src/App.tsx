@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultChatSessions, ideasDefault, profileDefault } from './data'
 import { LandingPage } from './LandingPage'
+import { SplashScreen } from './SplashScreen'
 import type {
   AccentChoice,
   AudioRecording,
@@ -13,14 +14,17 @@ import type {
   UserSession,
 } from './types'
 
-const STORAGE_PREFIX = 'seedspace-v2.1'
+const STORAGE_PREFIX = 'loam-v1'
+const LEGACY_PREFIX = 'seedspace-v2.1'
 
 // Reference "today" date for consistency across views
 const REFERENCE_DATE = '2026-11-24'
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}:${key}`)
+    const raw =
+      localStorage.getItem(`${STORAGE_PREFIX}:${key}`) ??
+      localStorage.getItem(`${LEGACY_PREFIX}:${key}`)
     return raw ? (JSON.parse(raw) as T) : fallback
   } catch {
     return fallback
@@ -89,6 +93,14 @@ export default function App() {
   const [session, setSession] = useState<UserSession | null>(() =>
     loadFromStorage<UserSession | null>('user_session', null)
   )
+  const [showSplash, setShowSplash] = useState(true)
+
+  useEffect(() => {
+    const bootSplash = document.getElementById('boot-splash')
+    if (bootSplash) {
+      bootSplash.remove()
+    }
+  }, [])
 
   const [activeTab, setActiveTab] = useState<'today' | 'ideas' | 'calendar' | 'streak' | 'claude'>('today')
   const [showSettings, setShowSettings] = useState(false)
@@ -196,14 +208,14 @@ export default function App() {
     const newSession: UserSession = {
       isAuthenticated: !isGuest,
       isGuest,
-      user: user || { name: profile.name, email: 'creator@seedspace.app' },
+      user: user || { name: profile.name, email: 'creator@loam.studio' },
     }
     setSession(newSession)
     localStorage.setItem(`${STORAGE_PREFIX}:user_session`, JSON.stringify(newSession))
     if (user?.name) {
       setProfile((prev) => ({ ...prev, name: user.name }))
     }
-    showToast(isGuest ? 'Entered as Guest Creator' : `Welcome back, ${user?.name || profile.name}!`)
+    showToast(isGuest ? 'Entered LOAM as Guest Creator' : `Welcome back, ${user?.name || profile.name}!`)
   }
 
   const handleExitToLanding = () => {
@@ -215,6 +227,10 @@ export default function App() {
 
   const aiName = profile.customAiName || 'Studio AI'
 
+  if (showSplash) {
+    return <SplashScreen onComplete={() => setShowSplash(false)} />
+  }
+
   if (!session) {
     return (
       <LandingPage
@@ -223,6 +239,7 @@ export default function App() {
           setProfile((prev) => ({ ...prev, dark: !prev.dark }))
         }}
         onEnterApp={handleEnterApp}
+        onReplaySplash={() => setShowSplash(true)}
       />
     )
   }
@@ -231,39 +248,29 @@ export default function App() {
     <div className="min-h-screen w-full paper-grain flex flex-col justify-between pb-28 max-w-md mx-auto relative shadow-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 rounded-full font-label text-label-sm shadow-lg flex items-center gap-2">
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] px-4 py-2 rounded-full font-label text-label-sm shadow-lg flex items-center gap-2">
           <span className="material-symbols-outlined text-title-md">info</span>
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Shared Top Bar */}
-      <header className="sticky top-0 z-30 bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-page-margin py-gutter-md flex items-center justify-between">
+      {/* Shared Top Bar (Nourify Compact Header + Bulb on Soil Logo) */}
+      <header className="sticky top-0 z-30 bg-light-surface/90 dark:bg-dark-surface/90 backdrop-blur-md px-page-margin py-gutter-md flex items-center justify-between">
         <button
           type="button"
-          className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface text-left"
+          className="flex items-center gap-2.5 text-left tap-feedback"
           onClick={() => {
             setActiveTab('today')
             setShowSettings(false)
             setShowTrash(false)
           }}
         >
-          <svg
-            className="w-6 h-6 text-light-primary dark:text-dark-primary leaf-sway"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 20V10" />
-            <path d="M12 13C12 8.5 15.5 5 20 5C20 9.5 16.5 13 12 13Z" />
-            <path d="M12 11C12 7.5 9 5 5 5C5 8.5 8 11 12 11Z" />
-            <path d="M9 20H15" />
-          </svg>
-          <span className="font-headline text-headline-md tracking-tight">SeedSpace</span>
+          <div className="w-9 h-9 rounded-full overflow-hidden shadow-xs ring-2 ring-[#5C2E0E]/15 shrink-0">
+            <img src="/logos/loam-icon.jpg" alt="LOAM" className="w-full h-full object-cover scale-[1.12]" />
+          </div>
+          <span className="font-headline font-extrabold text-lg tracking-tight text-[#5C2E0E] dark:text-[#DFB693]">
+            LOAM
+          </span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -272,56 +279,52 @@ export default function App() {
             type="button"
             title="Switch to Visitor / Landing Page view"
             aria-label="Visitor landing page"
-            className="tap-feedback inline-flex items-center gap-1.5 h-10 px-3 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface text-xs font-semibold hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+            className="tap-feedback inline-flex items-center gap-1 h-9 px-3 rounded-full border border-black/[0.06] dark:border-white/10 bg-white dark:bg-[#1E1B18] text-[#5C2E0E] dark:text-[#DFB693] text-xs font-semibold shadow-2xs hover:bg-[#F3F4F6] dark:hover:bg-[#2F2A25] transition-colors"
             onClick={handleExitToLanding}
           >
-            <span className="material-symbols-outlined text-sm" aria-hidden="true">
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               public
             </span>
-            <span className="hidden sm:inline">Landing</span>
+            <span>Overview</span>
           </button>
 
           {/* Trash shortcut */}
           <button
             type="button"
             aria-label="View trash"
-            className={`tap-feedback inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-colors relative ${
-              showTrash
-                ? 'bg-light-tertiary/15 text-light-tertiary border-light-tertiary/40'
-                : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface'
-            }`}
+            className={`tap-feedback inline-flex items-center justify-center w-9 h-9 rounded-full border border-black/[0.06] dark:border-white/10 transition-colors relative shadow-2xs ${showTrash
+              ? 'bg-[#5C2E0E] text-white'
+              : 'bg-white dark:bg-[#1E1B18] text-light-on-surface dark:text-dark-on-surface'
+              }`}
             onClick={() => {
               setShowTrash(!showTrash)
               setShowSettings(false)
             }}
           >
-            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+            <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
               delete
             </span>
             {trashedIdeas.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-light-error dark:bg-dark-error text-white text-[10px] font-mono rounded-full flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#DC2626] text-white text-[10px] font-mono rounded-full flex items-center justify-center">
                 {trashedIdeas.length}
               </span>
             )}
           </button>
 
-          {/* Settings button */}
+          {/* Settings / Profile avatar pill */}
           <button
             type="button"
             aria-label="Open studio settings"
-            className={`tap-feedback inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-transform duration-state-change ease-state-change ${
-              showSettings
-                ? 'bg-light-primary/15 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary border-light-primary/40'
-                : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface dark:text-dark-on-surface'
-            }`}
+            className={`tap-feedback inline-flex items-center justify-center w-9 h-9 rounded-full font-bold text-xs transition-transform duration-state-change ease-state-change shadow-2xs ${showSettings
+              ? 'bg-[#5C2E0E] text-white ring-2 ring-[#5C2E0E]/30'
+              : 'bg-[#EFE3D6] dark:bg-[#382B22] text-[#5C2E0E] dark:text-[#DFB693] border border-[#EAD8C4] dark:border-[#4A3525]'
+              }`}
             onClick={() => {
               setShowSettings(!showSettings)
               setShowTrash(false)
             }}
           >
-            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-              tune
-            </span>
+            {profile.name[0]}
           </button>
         </div>
       </header>
@@ -341,6 +344,7 @@ export default function App() {
             setProfile={setProfile}
             onClose={() => setShowSettings(false)}
             onExitToLanding={handleExitToLanding}
+            onReplaySplash={() => setShowSplash(true)}
           />
         ) : (
           <>
@@ -437,19 +441,18 @@ export default function App() {
         )}
       </main>
 
-      {/* Shared Bottom Navigation */}
+      {/* Shared Bottom Navigation (Nourify Clean Pill Dock + Soil Brown Active) */}
       <nav
         aria-label="Primary studio navigation"
-        className="fixed bottom-0 inset-x-0 z-30 bg-light-surface/90 dark:bg-dark-surface/90 backdrop-blur-md border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-gutter-sm py-gutter-sm max-w-md mx-auto"
+        className="fixed bottom-3 inset-x-3 z-30 bg-white/95 dark:bg-[#191715]/95 backdrop-blur-md border border-black/[0.06] dark:border-white/10 rounded-[26px] px-2 py-2 max-w-[424px] mx-auto shadow-lg"
       >
-        <div className="grid grid-cols-5 items-center gap-gutter-xs">
+        <div className="grid grid-cols-5 items-center gap-1">
           <button
             type="button"
-            className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'today' && !showSettings && !showTrash
-                ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-all ${activeTab === 'today' && !showSettings && !showTrash
+              ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold shadow-sm'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[#F3F4F6] dark:hover:bg-[#25211D]'
+              }`}
             onClick={() => {
               setActiveTab('today')
               setShowSettings(false)
@@ -457,22 +460,21 @@ export default function App() {
             }}
           >
             <span
-              className="material-symbols-outlined text-title-lg"
+              className="material-symbols-outlined text-[20px]"
               style={activeTab === 'today' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               today
             </span>
-            <span className="font-label text-label-sm">Today</span>
+            <span className="font-label text-[10px]">Today</span>
           </button>
 
           <button
             type="button"
-            className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'ideas' && !showSettings && !showTrash
-                ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-all ${activeTab === 'ideas' && !showSettings && !showTrash
+              ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold shadow-sm'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[#F3F4F6] dark:hover:bg-[#25211D]'
+              }`}
             onClick={() => {
               setActiveTab('ideas')
               setShowSettings(false)
@@ -480,22 +482,21 @@ export default function App() {
             }}
           >
             <span
-              className="material-symbols-outlined text-title-lg"
+              className="material-symbols-outlined text-[20px]"
               style={activeTab === 'ideas' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
-              spa
+              lightbulb
             </span>
-            <span className="font-label text-label-sm">Ideas</span>
+            <span className="font-label text-[10px]">Ideas</span>
           </button>
 
           <button
             type="button"
-            className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'calendar' && !showSettings && !showTrash
-                ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-all ${activeTab === 'calendar' && !showSettings && !showTrash
+              ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold shadow-sm'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[#F3F4F6] dark:hover:bg-[#25211D]'
+              }`}
             onClick={() => {
               setActiveTab('calendar')
               setShowSettings(false)
@@ -503,22 +504,21 @@ export default function App() {
             }}
           >
             <span
-              className="material-symbols-outlined text-title-lg"
+              className="material-symbols-outlined text-[20px]"
               style={activeTab === 'calendar' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               calendar_month
             </span>
-            <span className="font-label text-label-sm">Calendar</span>
+            <span className="font-label text-[10px]">Calendar</span>
           </button>
 
           <button
             type="button"
-            className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'streak' && !showSettings && !showTrash
-                ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-all ${activeTab === 'streak' && !showSettings && !showTrash
+              ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold shadow-sm'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[#F3F4F6] dark:hover:bg-[#25211D]'
+              }`}
             onClick={() => {
               setActiveTab('streak')
               setShowSettings(false)
@@ -526,22 +526,21 @@ export default function App() {
             }}
           >
             <span
-              className="material-symbols-outlined text-title-lg"
+              className="material-symbols-outlined text-[20px]"
               style={activeTab === 'streak' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               eco
             </span>
-            <span className="font-label text-label-sm">Streak</span>
+            <span className="font-label text-[10px]">Streak</span>
           </button>
 
           <button
             type="button"
-            className={`flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-lg transition-colors ${
-              activeTab === 'claude' && !showSettings && !showTrash
-                ? 'bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-all ${activeTab === 'claude' && !showSettings && !showTrash
+              ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold shadow-sm'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[#F3F4F6] dark:hover:bg-[#25211D]'
+              }`}
             onClick={() => {
               setActiveTab('claude')
               setShowSettings(false)
@@ -549,13 +548,13 @@ export default function App() {
             }}
           >
             <span
-              className="material-symbols-outlined text-title-lg"
+              className="material-symbols-outlined text-[20px]"
               style={activeTab === 'claude' && !showSettings && !showTrash ? { fontVariationSettings: "'FILL' 1" } : undefined}
               aria-hidden="true"
             >
               auto_awesome
             </span>
-            <span className="font-label text-label-sm">{aiName.split(' ')[0]}</span>
+            <span className="font-label text-[10px]">{aiName.split(' ')[0]}</span>
           </button>
         </div>
       </nav>
@@ -665,7 +664,7 @@ function SwipeableCard({
 }
 
 /* =========================================================================
-   1. TODAY SCREEN (With Total Count Board & Yellow/Orange Events)
+   1. TODAY SCREEN (Nourify Dashboard Style + Soil Brown Buttons & Progress)
    ========================================================================= */
 function TodayScreen({
   profile,
@@ -682,6 +681,7 @@ function TodayScreen({
   onOpenRhythm: () => void
   onToggleIdeaStatus: (id: string, s: Status) => void
 }) {
+  const [summaryFilter, setSummaryFilter] = useState<'summary' | 'alerts' | 'focus'>('summary')
   const todayIdea = ideas.find((i) => i.id === '1') || ideas[0]
   const resurfacedSeed = ideas.find((i) => i.isResurfaced) || ideas[1]
   const isPostedToday = todayIdea?.status === 'posted'
@@ -690,6 +690,7 @@ function TodayScreen({
   const totalIdeas = ideas.length
   const totalInProgress = ideas.filter((i) => i.status !== 'posted').length
   const totalPosted = ideas.filter((i) => i.status === 'posted').length
+  const rhythmPct = totalIdeas > 0 ? Math.min(100, Math.round(((totalPosted + 4) / (totalIdeas + 2)) * 100)) : 80
 
   // Filter Yellow (Approaching) and Orange (Due Today) events
   const actionItems = useMemo(() => {
@@ -700,90 +701,179 @@ function TodayScreen({
 
   return (
     <>
-      {/* Greeting & Almanac Date */}
+      {/* Greeting Header (Nourify "Hello, Noele Floren!" style) */}
       <section className="stagger-1 flex items-end justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            TUE · NOV 24 · STUDIO LOG
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Hello,
           </span>
-          <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface text-balance">
-            Morning, {profile.name.split(' ')[0]}
+          <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tracking-tight">
+            {profile.name}!
           </h1>
         </div>
-
-        {/* Engraved Almanac Folio Crest */}
-        <div
-          className="relative w-12 h-12 flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0"
-          aria-hidden="true"
-        >
-          <svg className="w-12 h-12 seal-spin" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1">
-            <circle cx="24" cy="24" r="21" strokeDasharray="2 3" />
-            <circle cx="24" cy="24" r="16" strokeOpacity="0.45" />
-          </svg>
-          <span className="absolute font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums font-semibold">
-            {profile.streakDays}
-          </span>
-        </div>
+        <span className="font-mono text-[11px] font-semibold px-3 py-1 rounded-full bg-[#EFE3D6] dark:bg-[#382B22] text-[#5C2E0E] dark:text-[#DFB693]">
+          🔥 {profile.streakDays}d Streak
+        </span>
       </section>
 
-      {/* Total Count Board */}
-      <section className="stagger-1 grid grid-cols-3 gap-2">
-        <div className="card card-elevated p-3 text-center">
-          <span className="font-mono text-mono-lg font-semibold text-light-primary dark:text-dark-primary tabular-nums">
-            {totalIdeas}
-          </span>
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
-            Total Ideas
-          </span>
-        </div>
-        <div className="card card-elevated p-3 text-center">
-          <span className="font-mono text-mono-lg font-semibold text-orange-600 dark:text-orange-400 tabular-nums">
-            {totalInProgress}
-          </span>
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
-            In Progress
-          </span>
-        </div>
-        <div className="card card-elevated p-3 text-center">
-          <span className="font-mono text-mono-lg font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-            {totalPosted}
-          </span>
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-1">
-            Posted
-          </span>
-        </div>
-      </section>
-
-      {/* Streak & Weekly Rhythm Strip */}
-      <section className="stagger-2 rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container-low/85 backdrop-blur-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex items-center justify-between gap-gutter-md sage-glow">
-        <div className="flex items-center gap-gutter-md">
-          <div className="w-11 h-11 rounded-full bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/30 dark:border-dark-primary/30 flex items-center justify-center text-light-primary dark:text-dark-primary">
-            <span className="font-mono text-mono-md font-semibold tabular-nums">{profile.streakDays}d</span>
-          </div>
-          <div className="flex flex-col">
-            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Posting rhythm</span>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              {totalPosted} posted · {profile.freezeCredits} freeze credits left
-            </span>
-          </div>
-        </div>
+      {/* Nourify Horizontal Pill Switcher (Active Soil Brown Pill) */}
+      <section className="stagger-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
         <button
           type="button"
-          onClick={onOpenRhythm}
-          className="tap-feedback font-label text-label-md text-light-primary dark:text-dark-primary px-gutter-sm py-gutter-xs rounded-full border border-light-primary/25 dark:border-dark-primary/25 transition-transform duration-state-change"
+          onClick={() => setSummaryFilter('summary')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition-all ${summaryFilter === 'summary'
+            ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] shadow-sm'
+            : 'bg-white dark:bg-[#1E1B18] text-light-on-surface-variant dark:text-dark-on-surface-variant border border-black/[0.05] dark:border-white/10'
+            }`}
         >
-          Rhythm
+          Daily Summary
+        </button>
+        <button
+          type="button"
+          onClick={() => setSummaryFilter('alerts')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 ${summaryFilter === 'alerts'
+            ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] shadow-sm'
+            : 'bg-white dark:bg-[#1E1B18] text-light-on-surface-variant dark:text-dark-on-surface-variant border border-black/[0.05] dark:border-white/10'
+            }`}
+        >
+          <span>Urgent Alerts</span>
+          {actionItems.length > 0 && (
+            <span className="w-4 h-4 rounded-full bg-[#EA580C] text-white text-[10px] flex items-center justify-center">
+              {actionItems.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSummaryFilter('focus')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition-all ${summaryFilter === 'focus'
+            ? 'bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] shadow-sm'
+            : 'bg-white dark:bg-[#1E1B18] text-light-on-surface-variant dark:text-dark-on-surface-variant border border-black/[0.05] dark:border-white/10'
+            }`}
+        >
+          Today's Post
         </button>
       </section>
 
+      {/* Nourify Vibrant Hero Status Card -> Harmonized Rich Soil Brown Card */}
+      {summaryFilter === 'summary' && (
+        <section className="stagger-2 nourify-hero-card p-5">
+          <div className="nourify-hero-dots absolute inset-0 pointer-events-none" />
+          <div className="relative z-10 flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#FDF9EC] text-[#5C2E0E] flex items-center justify-center shadow-xs">
+                  <span className="material-symbols-outlined text-[19px]">bolt</span>
+                </div>
+                <span className="font-semibold text-[15px] text-[#FDF9EC]">You are on rhythm!</span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenRhythm}
+                className="text-[#FDF9EC]/90 hover:text-white text-xs font-semibold px-3 py-1 rounded-full bg-white/10"
+              >
+                Details
+              </button>
+            </div>
+
+            <div className="flex items-end gap-3">
+              <span className="text-4xl font-extrabold tracking-tight tabular-nums leading-none text-[#FDF9EC]">
+                {rhythmPct}%
+              </span>
+              <div className="flex flex-col gap-0.5">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold text-[#FDF9EC] w-fit">
+                  ↑ Increased +12%
+                </span>
+                <span className="text-[11px] text-[#FDF9EC]/80">
+                  <strong>Keep it up!</strong> Creative cadence on track
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="w-full h-7 rounded-2xl nourify-hatched-track p-1 flex items-center">
+                <div
+                  className="h-full rounded-xl bg-[#FDF9EC] shadow-sm transition-all duration-700"
+                  style={{ width: `${rhythmPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] text-[#FDF9EC]/75 font-medium">
+                <span>Idle</span>
+                <span>Consistent Studio</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Calm Monochrome Activity Summary Bento Cards (Unified Soil & Sand Tones) */}
+      <section className="stagger-2 flex flex-col gap-3">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+            Activity Summary
+          </h2>
+          <button
+            type="button"
+            onClick={onOpenRhythm}
+            className="text-xs font-semibold text-[#5C2E0E] dark:text-[#D4B292]"
+          >
+            •••
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-[22px] bg-white dark:bg-[#1C1A18] border border-black/[0.05] dark:border-white/[0.07] p-3.5 shadow-2xs flex flex-col gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[18px]">lightbulb</span>
+            </div>
+            <div>
+              <span className="block font-headline text-xl font-extrabold text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                {totalIdeas}
+              </span>
+              <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Total Ideas
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-[22px] bg-white dark:bg-[#1C1A18] border border-black/[0.05] dark:border-white/[0.07] p-3.5 shadow-2xs flex flex-col gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[18px]">edit_note</span>
+            </div>
+            <div>
+              <span className="block font-headline text-xl font-extrabold text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                {totalInProgress}
+              </span>
+              <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                In Progress
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-[22px] bg-white dark:bg-[#1C1A18] border border-black/[0.05] dark:border-white/[0.07] p-3.5 shadow-2xs flex flex-col gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            </div>
+            <div>
+              <span className="block font-headline text-xl font-extrabold text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                {totalPosted}
+              </span>
+              <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Posted
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Yellow & Orange Action Events Section */}
-      {actionItems.length > 0 && (
-        <section className="stagger-2 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              ACTION NEEDED (DUE & APPROACHING)
+      {actionItems.length > 0 && summaryFilter !== 'focus' && (
+        <section className="stagger-2 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="font-mono text-[11px] font-bold uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Due & Approaching (48h)
             </span>
-            <span className="font-mono text-mono-sm tabular-nums text-light-primary dark:text-dark-primary">
+            <span className="font-mono text-[11px] font-bold tabular-nums text-[#5C2E0E] dark:text-[#DFB693]">
               {actionItems.length} POSTS
             </span>
           </div>
@@ -795,14 +885,14 @@ function TodayScreen({
                 key={idea.id}
                 role="button"
                 tabIndex={0}
-                className={`card card-elevated ${badge.edgeClass} p-3 flex flex-col gap-1 cursor-pointer tap-feedback`}
+                className={`card card-elevated ${badge.edgeClass} p-4 flex flex-col gap-1.5 cursor-pointer tap-feedback`}
                 onClick={() => onSelectIdea(idea)}
               >
                 <div className="flex items-center justify-between">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${badge.badgeClass}`}>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${badge.badgeClass}`}>
                     {badge.label}
                   </span>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {idea.scheduledTime ? `At ${idea.scheduledTime}` : 'All day'}
                   </span>
                 </div>
@@ -819,33 +909,24 @@ function TodayScreen({
       )}
 
       {/* Today's Focus Card */}
-      {todayIdea && (
-        <article className="stagger-3 relative overflow-hidden rounded-lg bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-          {/* Subtle Engraved Botanical Watermark */}
-          <svg
-            className="absolute -right-4 -bottom-4 w-28 h-28 text-light-primary/5 dark:text-dark-primary/5 pointer-events-none"
-            viewBox="0 0 64 64"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            aria-hidden="true"
-          >
-            <path d="M32 58V22" />
-            <path d="M32 34C32 20 44 10 56 10C56 22 44 34 32 34Z" />
-            <path d="M32 28C32 16 22 8 10 8C10 20 20 28 32 28Z" />
-          </svg>
-
+      {todayIdea && summaryFilter !== 'alerts' && (
+        <article className="stagger-3 card card-elevated p-5 flex flex-col gap-3.5">
           <header className="flex items-start justify-between gap-gutter-sm">
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-mono text-mono-sm uppercase text-light-primary dark:text-dark-primary tabular-nums">
-                WHAT TO POST TODAY
-              </span>
-              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance">
-                {todayIdea.title}
-              </h2>
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-[#EFE3D6] dark:bg-[#382B22] text-[#5C2E0E] dark:text-[#DFB693] flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[19px]">movie_edit</span>
+              </div>
+              <div className="flex flex-col">
+                <span className="font-mono text-[10px] font-bold uppercase text-[#5C2E0E] dark:text-[#DFB693]">
+                  TODAY'S SPOTLIGHT
+                </span>
+                <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  {todayIdea.title}
+                </h2>
+              </div>
             </div>
-            <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-primary/30 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary bg-light-primary/5 dark:bg-dark-primary/10 shrink-0 tabular-nums">
-              {isPostedToday ? 'POSTED · 0:38' : 'SCRIPTED · 0:38'}
+            <span className="font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#F3F4F6] dark:bg-[#25211D] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums">
+              {isPostedToday ? 'POSTED' : 'SCRIPT · 0:38'}
             </span>
           </header>
 
@@ -853,81 +934,61 @@ function TodayScreen({
             {todayIdea.note}
           </p>
 
-          <div className="pt-gutter-md border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center gap-gutter-sm">
+          <div className="pt-2 flex items-center gap-2.5">
             <button
               type="button"
-              className="tap-feedback flex-1 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm transition-transform duration-state-change ease-state-change"
+              className="tap-feedback flex-1 inline-flex items-center justify-between pl-5 pr-2 py-2 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] shadow-md shadow-[#5C2E0E]/20 transition-all"
               onClick={() => onToggleIdeaStatus(todayIdea.id, isPostedToday ? 'scripted' : 'posted')}
             >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                check
-              </span>
               <span className="font-label text-label-lg">
                 {isPostedToday ? 'Posted · Undo' : 'Mark as posted'}
+              </span>
+              <span className="w-8 h-8 rounded-full bg-[#915022] dark:bg-[#5C2E0E] text-white flex items-center justify-center">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  check
+                </span>
               </span>
             </button>
             <button
               type="button"
-              className="tap-feedback inline-flex items-center justify-center px-gutter-lg py-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface transition-transform duration-state-change ease-state-change"
+              className="tap-feedback inline-flex items-center justify-center px-5 py-3 rounded-full bg-[#F3F4F6] dark:bg-[#25211D] text-light-on-surface dark:text-dark-on-surface font-semibold text-xs transition-transform"
               onClick={onOpenClaude}
             >
-              <span className="font-label text-label-lg">Polish</span>
+              Polish AI
             </button>
           </div>
         </article>
       )}
 
-      {/* Gentle Nudge */}
-      <section className="stagger-4 rounded-lg bg-light-surface-container/70 dark:bg-dark-surface-container/70 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex items-start gap-gutter-md">
-        <svg
-          className="w-7 h-7 text-light-primary dark:text-dark-primary shrink-0 mt-gutter-xs leaf-sway"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 21c4.5-3 6.5-7 6.5-11.5C14 9.5 12 12 12 15.5" />
-          <path d="M12 21c-4.5-3-6.5-7-6.5-11.5C10 9.5 12 12 12 15.5" />
-          <path d="M12 21V9" />
-          <circle cx="12" cy="5.5" r="1.5" />
-        </svg>
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            GENTLE NUDGE
-          </span>
-          <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">
-            Window light peaks at 11:30 AM. A 20-minute film block is plenty—no need to over-polish the B-roll today.
-          </p>
-        </div>
-      </section>
-
       {/* Resurfaced Seed */}
-      {resurfacedSeed && (
-        <article className="stagger-4 rounded-lg bg-light-surface-container-low/90 dark:bg-dark-surface-container/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-sm">
+      {resurfacedSeed && summaryFilter === 'summary' && (
+        <article className="stagger-4 card card-elevated p-4 flex flex-col gap-2">
           <header className="flex items-center justify-between gap-gutter-sm">
-            <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface text-balance">
-              {resurfacedSeed.title}
-            </span>
-            <span className="font-mono text-mono-sm text-light-tertiary dark:text-dark-tertiary tabular-nums shrink-0">
-              SEED · {resurfacedSeed.daysAgo || 18}d AGO
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full overflow-hidden">
+                <img src="/logos/loam-icon.jpg" alt="" className="w-full h-full object-cover scale-[1.12]" />
+              </div>
+              <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                {resurfacedSeed.title}
+              </span>
+            </div>
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F5ECE0] dark:bg-[#2F2A25] text-[#5C2E0E] dark:text-[#DFB693] tabular-nums shrink-0">
+              {resurfacedSeed.daysAgo || 18}d AGO
             </span>
           </header>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {resurfacedSeed.note}
           </p>
-          <footer className="pt-gutter-sm border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-between">
-            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              RESURFACED
+          <footer className="pt-2 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              EVERGREEN SPARK
             </span>
             <button
               type="button"
-              className="font-label text-label-md text-light-primary dark:text-dark-primary font-semibold"
+              className="font-label text-xs font-bold text-[#5C2E0E] dark:text-[#DFB693]"
               onClick={() => onSelectIdea(resurfacedSeed)}
             >
-              Sprout now
+              Cultivate now →
             </button>
           </footer>
         </article>
@@ -996,13 +1057,15 @@ function IdeasScreen({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className="tap-feedback inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm transition-transform duration-state-change ease-state-change"
+            className="tap-feedback inline-flex items-center justify-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] shadow-md shadow-[#5C2E0E]/20 transition-transform duration-state-change ease-state-change"
             onClick={onNewSeed}
           >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              add
-            </span>
             <span className="font-label text-label-md">New seed</span>
+            <span className="w-6 h-6 rounded-full bg-[#915022] dark:bg-[#5C2E0E] text-white flex items-center justify-center">
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                add
+              </span>
+            </span>
           </button>
         </div>
       </section>
@@ -1010,7 +1073,7 @@ function IdeasScreen({
       {/* Swipe Instructions Hint */}
       <div className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-between px-1">
         <span>Swipe right to pin · Swipe left to trash</span>
-        <button type="button" onClick={onOpenTrash} className="text-light-primary dark:text-dark-primary underline">
+        <button type="button" onClick={onOpenTrash} className="text-[#5C2E0E] dark:text-[#DFB693] font-semibold underline">
           Open Trash
         </button>
       </div>
@@ -1020,13 +1083,13 @@ function IdeasScreen({
         <div
           role="tablist"
           aria-label="Idea stages"
-          className="relative grid grid-cols-4 p-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
+          className="relative grid grid-cols-4 p-1.5 rounded-full bg-white dark:bg-[#191715] border border-black/[0.06] dark:border-white/10 shadow-2xs"
         >
           <div
-            className="absolute top-1 bottom-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-high shadow-sm transition-transform duration-tab-slide ease-tab-slide"
+            className="absolute top-1.5 bottom-1.5 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] shadow-sm transition-transform duration-tab-slide ease-tab-slide"
             style={{
-              width: 'calc(25% - 4px)',
-              left: '2px',
+              width: 'calc(25% - 6px)',
+              left: '3px',
               transform: `translateX(${stageIdx * 100}%)`,
             }}
             aria-hidden="true"
@@ -1037,11 +1100,10 @@ function IdeasScreen({
               role="tab"
               aria-selected={stageIdx === idx}
               type="button"
-              className={`relative z-10 py-gutter-xs px-gutter-xs rounded-full text-center transition-colors duration-tab-slide ${
-                stageIdx === idx
-                  ? 'text-light-primary dark:text-dark-primary font-semibold'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-              }`}
+              className={`relative z-10 py-1.5 px-1 rounded-full text-center transition-colors duration-tab-slide ${stageIdx === idx
+                ? 'text-white dark:text-[#261104] font-bold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium'
+                }`}
               onClick={() => handleTabClick(idx)}
             >
               <span className="font-label text-label-sm tabular-nums">
@@ -1093,13 +1155,12 @@ function IdeasScreen({
                     <div
                       role="button"
                       tabIndex={0}
-                      className={`tap-feedback rounded-md p-gutter-md flex flex-col gap-gutter-sm shadow-sm transition-transform duration-state-change cursor-pointer border ${
-                        idea.isPinned
-                          ? 'border-amber-500/60 bg-amber-50/30 dark:bg-amber-950/20'
-                          : idea.isResurfaced
+                      className={`tap-feedback rounded-md p-gutter-md flex flex-col gap-gutter-sm shadow-sm transition-transform duration-state-change cursor-pointer border ${idea.isPinned
+                        ? 'border-amber-500/60 bg-amber-50/30 dark:bg-amber-950/20'
+                        : idea.isResurfaced
                           ? 'resurface-pulse border-light-tertiary/40 dark:border-dark-tertiary/40 bg-light-surface-container-lowest dark:bg-dark-surface-container'
                           : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container'
-                      }`}
+                        }`}
                       onClick={() => onSelectIdea(idea)}
                     >
                       <div className="flex items-center justify-between gap-gutter-xs">
@@ -1110,11 +1171,10 @@ function IdeasScreen({
                             </span>
                           )}
                           <span
-                            className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded-sm border ${
-                              idea.isResurfaced
-                                ? 'border-light-tertiary/30 dark:border-dark-tertiary/30 text-light-tertiary dark:text-dark-tertiary'
-                                : 'border-light-outline-variant/40 text-light-primary dark:text-dark-primary'
-                            }`}
+                            className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded-sm border ${idea.isResurfaced
+                              ? 'border-light-tertiary/30 dark:border-dark-tertiary/30 text-light-tertiary dark:text-dark-tertiary'
+                              : 'border-light-outline-variant/40 text-light-primary dark:text-dark-primary'
+                              }`}
                           >
                             {idea.tagCategory || (idea.isResurfaced ? `RESURFACE · ${idea.daysAgo || 18}D` : 'NOTE')}
                           </span>
@@ -1357,8 +1417,46 @@ function CalendarScreen({
         </div>
       </section>
 
+      {/* Nourify-Style Publishing Balance Matrix (Soil Brown Filled Blocks + Hatched Empty) */}
+      <section className="stagger-2 card card-elevated p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[17px]">equalizer</span>
+            </div>
+            <span className="font-title text-title-md">Weekly Output Balance</span>
+          </div>
+          <span className="font-headline font-extrabold text-lg tabular-nums">
+            {counts.posted} <span className="text-xs font-medium text-light-on-surface-variant">/ {counts.posted + counts.planned} Posts</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-5 gap-2">
+          {[
+            { label: 'Mon', filled: 3 },
+            { label: 'Tue', filled: 5 },
+            { label: 'Wed', filled: 4 },
+            { label: 'Thu', filled: 3 },
+            { label: 'Fri', filled: 2 },
+          ].map((col) => (
+            <div key={col.label} className="flex flex-col-reverse gap-1">
+              {[1, 2, 3, 4, 5].map((lvl) => (
+                <div
+                  key={lvl}
+                  className={`h-4 rounded-[5px] ${lvl <= col.filled ? 'bg-[#5C2E0E] dark:bg-[#DFB693]' : 'hatched-block'
+                    }`}
+                />
+              ))}
+              <span className="text-[10px] font-mono text-center text-light-on-surface-variant mt-1">
+                {col.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Almanac Calendar Grid */}
-      <section className="stagger-2 rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 backdrop-blur-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-gutter-md flex flex-col gap-gutter-sm">
+      <section className="stagger-2 card card-elevated p-gutter-md flex flex-col gap-gutter-sm">
         <div className="grid grid-cols-7 text-center pb-gutter-xs border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50">
           {daysHeader.map((d, idx) => (
             <span key={idx} className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1382,19 +1480,17 @@ function CalendarScreen({
                 key={day}
                 role="button"
                 tabIndex={0}
-                className={`flex flex-col items-center py-gutter-xs cursor-pointer rounded transition-colors hover:bg-light-surface-container dark:hover:bg-dark-surface-container ${
-                  isToday
-                    ? 'rounded-md bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/40 dark:border-dark-primary/40 sage-glow'
-                    : ''
-                }`}
+                className={`flex flex-col items-center py-gutter-xs cursor-pointer rounded transition-colors hover:bg-light-surface-container dark:hover:bg-dark-surface-container ${isToday
+                  ? 'rounded-md bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/40 dark:border-dark-primary/40 sage-glow'
+                  : ''
+                  }`}
                 onClick={() => setSelectedPlanDate(dateStr)}
               >
                 <span
-                  className={`font-mono text-mono-sm tabular-nums ${
-                    isToday
-                      ? 'font-semibold text-light-primary dark:text-dark-primary'
-                      : 'text-light-on-surface dark:text-dark-on-surface'
-                  }`}
+                  className={`font-mono text-mono-sm tabular-nums ${isToday
+                    ? 'font-semibold text-light-primary dark:text-dark-primary'
+                    : 'text-light-on-surface dark:text-dark-on-surface'
+                    }`}
                 >
                   {day}
                 </span>
@@ -1532,18 +1628,16 @@ function PlanDateModal({
         <div className="grid grid-cols-2 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container gap-1">
           <button
             type="button"
-            className={`py-1 rounded-full font-label text-label-sm ${
-              mode === 'pick' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
-            }`}
+            className={`py-1 rounded-full font-label text-label-sm ${mode === 'pick' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
+              }`}
             onClick={() => setMode('pick')}
           >
             Pick from Bank
           </button>
           <button
             type="button"
-            className={`py-1 rounded-full font-label text-label-sm ${
-              mode === 'new' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
-            }`}
+            className={`py-1 rounded-full font-label text-label-sm ${mode === 'new' ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm' : ''
+              }`}
             onClick={() => setMode('new')}
           >
             Create New
@@ -1663,70 +1757,92 @@ function StreakScreen({
         </h1>
       </section>
 
-      {/* Hero Botanical Streak Ring */}
-      <section className="stagger-1 rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 backdrop-blur-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-gutter-xl flex flex-col items-center text-center gap-gutter-md sage-glow">
-        <div className="relative w-36 h-36 flex items-center justify-center">
-          <svg className="w-36 h-36 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
-            <circle
-              cx="60"
-              cy="60"
-              r="52"
-              fill="none"
-              className="stroke-light-outline-variant/40 dark:stroke-dark-outline-variant/40"
-              strokeWidth="3.5"
-            />
-            <circle
-              cx="60"
-              cy="60"
-              r="46"
-              fill="none"
-              className="stroke-light-outline-variant/30 dark:stroke-dark-outline-variant/30"
-              strokeWidth="1"
-              strokeDasharray="2 4"
-            />
-            <circle
-              className="ring-draw"
-              cx="60"
-              cy="60"
-              r="52"
-              fill="none"
-              stroke="var(--primary)"
-              strokeWidth="4"
-              strokeDasharray="326.7"
-              strokeDashoffset="78"
-              strokeLinecap="round"
-            />
+      {/* Hero Nourify-Inspired Segmented Radial Ring (Cohesive Soil & Warm Earth Spectrum) */}
+      <section className="stagger-1 card card-elevated p-6 flex flex-col items-center text-center gap-4">
+        <div className="w-full flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[17px]">local_fire_department</span>
+            </div>
+            <span className="font-title text-title-md">Posting Rhythm</span>
+          </div>
+          <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F3EDE4] dark:bg-[#2D2620] text-[#5C2E0E] dark:text-[#D4B292]">
+            ON TRACK
+          </span>
+        </div>
+
+        <div className="relative w-52 h-52 flex items-center justify-center">
+          <svg className="w-52 h-52" viewBox="0 0 200 200" aria-hidden="true">
+            {Array.from({ length: 28 }).map((_, i) => {
+              const angle = (i * 360) / 28 - 90
+              const rad = (angle * Math.PI) / 180
+              const x1 = 100 + Math.cos(rad) * 68
+              const y1 = 100 + Math.sin(rad) * 68
+              const x2 = 100 + Math.cos(rad) * 86
+              const y2 = 100 + Math.sin(rad) * 86
+              let color = profile.dark ? '#302B27' : '#E5E1D8'
+              if (i < 8) color = '#4E260A'
+              else if (i < 16) color = '#8B552B'
+              else if (i < 22) color = '#C49B76'
+              return (
+                <line
+                  key={i}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={color}
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                />
+              )
+            })}
+
+            {Array.from({ length: 18 }).map((_, i) => {
+              const angle = (i * 360) / 18 - 90
+              const rad = (angle * Math.PI) / 180
+              const cx = 100 + Math.cos(rad) * 48
+              const cy = 100 + Math.sin(rad) * 48
+              return (
+                <circle
+                  key={`dot-${i}`}
+                  cx={cx}
+                  cy={cy}
+                  r={i < 12 ? 3 : 2}
+                  fill={i < 12 ? (profile.dark ? '#D4B292' : '#5C2E0E') : (profile.dark ? '#3B3530' : '#D6D2C9')}
+                />
+              )
+            })}
           </svg>
+
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <svg
-              className="w-5 h-5 text-light-primary dark:text-dark-primary mb-gutter-xs"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              aria-hidden="true"
-            >
-              <path d="M12 20V10" />
-              <path d="M12 13C12 9 15 6 19 6C19 10 16 13 12 13Z" />
-              <path d="M12 11C12 8 9 6 5 6C5 9 8 11 12 11Z" />
-            </svg>
-            <span className="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+            <span className="font-headline text-3xl font-extrabold text-light-on-surface dark:text-dark-on-surface tabular-nums">
               {profile.streakDays}
             </span>
-            <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              POSTING STREAK
+            <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Days Shipped
             </span>
           </div>
         </div>
 
-        <div className="flex flex-col gap-gutter-xs">
-          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-            Rooted in actual posts
-          </h2>
-          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty">
-            Streak is measured by fulfilling scheduled posts on your creator rhythm, not mere daily site visits.
-          </p>
+        <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#4E260A]" /> Short-form
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#8B552B]" /> Scripts
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#C49B76]" /> Scheduled
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#E5E1D8] dark:bg-[#302B27]" /> Target ({profile.weeklyGoal}/wk)
+          </span>
         </div>
+
+        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty pt-1">
+          Streak counts only when you publish on scheduled posting days—never for passive visits.
+        </p>
       </section>
 
       {/* Scheduled Posts Log */}
@@ -1830,22 +1946,22 @@ function ClaudeScreen({
       updatedAt: 'Just now',
       messages: idea
         ? [
-            {
-              id: crypto.randomUUID(),
-              sender: 'claude',
-              text: `I've pulled up your idea "${idea.title}". Would you like to craft a 2-second hook, design an ASMR shot list, or structure the beats?`,
-              timestamp: 'Just now',
-              hook: idea.hook,
-            },
-          ]
+          {
+            id: crypto.randomUUID(),
+            sender: 'claude',
+            text: `I've pulled up your idea "${idea.title}". Would you like to craft a 2-second hook, design an ASMR shot list, or structure the beats?`,
+            timestamp: 'Just now',
+            hook: idea.hook,
+          },
+        ]
         : [
-            {
-              id: crypto.randomUUID(),
-              sender: 'claude',
-              text: "Welcome to your studio brainstorm. What creative concept are you developing today?",
-              timestamp: 'Just now',
-            },
-          ],
+          {
+            id: crypto.randomUUID(),
+            sender: 'claude',
+            text: "Welcome to your studio brainstorm. What creative concept are you developing today?",
+            timestamp: 'Just now',
+          },
+        ],
     }
 
     onSaveSessions((prev) => [newSession, ...prev])
@@ -1883,10 +1999,10 @@ function ClaudeScreen({
       prev.map((s) =>
         s.id === activeSessionId
           ? {
-              ...s,
-              updatedAt: 'Just now',
-              messages: [...s.messages, userMsg, aiMsg],
-            }
+            ...s,
+            updatedAt: 'Just now',
+            messages: [...s.messages, userMsg, aiMsg],
+          }
           : s
       )
     )
@@ -2041,11 +2157,11 @@ function ClaudeScreen({
             ))}
           </div>
 
-          {/* Floating Animated New Chat Button */}
+          {/* Floating Animated New Chat Button (Soil Brown) */}
           <button
             type="button"
             aria-label="Start new session"
-            className="fab-pulse fixed bottom-24 right-6 z-40 w-14 h-14 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shadow-2xl transition-transform"
+            className="fab-pulse fixed bottom-24 right-6 z-40 w-14 h-14 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] flex items-center justify-center shadow-2xl transition-transform"
             onClick={() => setShowNewChatPicker(true)}
           >
             <span className="material-symbols-outlined text-3xl">auto_awesome</span>
@@ -2092,11 +2208,10 @@ function ClaudeScreen({
                   <button
                     key={st}
                     type="button"
-                    className={`py-1 rounded-full font-label text-[11px] text-center ${
-                      pickerCategory === st
-                        ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm'
-                        : 'text-light-on-surface-variant'
-                    }`}
+                    className={`py-1 rounded-full font-label text-[11px] text-center ${pickerCategory === st
+                      ? 'bg-light-surface-lowest text-light-primary font-semibold shadow-sm'
+                      : 'text-light-on-surface-variant'
+                      }`}
                     onClick={() => setPickerCategory(st)}
                   >
                     {labels[st]} {count}
@@ -2141,16 +2256,18 @@ function SettingsScreen({
   setProfile,
   onClose,
   onExitToLanding,
+  onReplaySplash,
 }: {
   profile: Profile
   setProfile: React.Dispatch<React.SetStateAction<Profile>>
   onClose: () => void
   onExitToLanding?: () => void
+  onReplaySplash?: () => void
 }) {
   const accents: { id: AccentChoice; label: string; swatchClass: string }[] = [
-    { id: 'sage', label: 'Sage', swatchClass: 'bg-accent-sage' },
+    { id: 'sage', label: 'Soil', swatchClass: 'bg-[#5C2E0E]' },
     { id: 'terracotta', label: 'Clay', swatchClass: 'bg-accent-terracotta' },
-    { id: 'slate', label: 'Slate', swatchClass: 'bg-accent-slate' },
+    { id: 'slate', label: 'Slate', swatchClass: 'bg-[#4A5568]' },
     { id: 'ochre', label: 'Ochre', swatchClass: 'bg-accent-ochre' },
   ]
 
@@ -2159,18 +2276,26 @@ function SettingsScreen({
       {/* Page Header */}
       <section className="flex items-center justify-between">
         <div className="flex flex-col gap-gutter-xs">
-          <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            PRIVATE STUDIO
+          <span className="font-mono text-mono-sm uppercase text-[#5C2E0E] dark:text-[#DFB693]">
+            LOAM STUDIO
           </span>
           <h1 className="font-headline text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">Settings</h1>
         </div>
         <button
           type="button"
-          className="tap-feedback px-gutter-md py-gutter-xs rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+          className="tap-feedback px-4 py-1.5 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-label text-label-md"
           onClick={onClose}
         >
           Done
         </button>
+      </section>
+
+      {/* Full LOAM Identity Banner */}
+      <section className="rounded-[22px] bg-[#FDF9EC] border border-[#EAD8C4] p-4 flex items-center justify-between gap-3 shadow-xs">
+        <img src="/logos/loam-full.jpg" alt="LOAM" className="h-9 w-auto mix-blend-multiply" />
+        <span className="font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#5C2E0E] text-white">
+          LOAM v1.1
+        </span>
       </section>
 
       {/* Creator Identity Card */}
@@ -2216,11 +2341,10 @@ function SettingsScreen({
         <div className="grid grid-cols-2 p-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant/60 dark:border-dark-outline-variant/60 gap-gutter-xs">
           <button
             type="button"
-            className={`py-gutter-sm rounded-full flex items-center justify-center gap-gutter-xs transition-colors ${
-              !profile.dark
-                ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary shadow-sm font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`py-gutter-sm rounded-full flex items-center justify-center gap-gutter-xs transition-colors ${!profile.dark
+              ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary shadow-sm font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
             onClick={() => setProfile((p) => ({ ...p, dark: false }))}
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -2230,11 +2354,10 @@ function SettingsScreen({
           </button>
           <button
             type="button"
-            className={`py-gutter-sm rounded-full flex items-center justify-center gap-gutter-xs transition-colors ${
-              profile.dark
-                ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary shadow-sm font-semibold'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-            }`}
+            className={`py-gutter-sm rounded-full flex items-center justify-center gap-gutter-xs transition-colors ${profile.dark
+              ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary shadow-sm font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
             onClick={() => setProfile((p) => ({ ...p, dark: true }))}
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -2258,11 +2381,10 @@ function SettingsScreen({
             <button
               key={acc.id}
               type="button"
-              className={`tap-feedback flex flex-col items-center gap-gutter-xs p-gutter-sm rounded-md transition-transform duration-state-change ${
-                profile.accent === acc.id
-                  ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high border-2 border-light-primary dark:border-dark-primary'
-                  : 'border border-light-outline-variant/60 dark:border-dark-outline-variant/60'
-              }`}
+              className={`tap-feedback flex flex-col items-center gap-gutter-xs p-gutter-sm rounded-md transition-transform duration-state-change ${profile.accent === acc.id
+                ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high border-2 border-light-primary dark:border-dark-primary'
+                : 'border border-light-outline-variant/60 dark:border-dark-outline-variant/60'
+                }`}
               onClick={() => setProfile((p) => ({ ...p, accent: acc.id }))}
             >
               <span className={`w-6 h-6 rounded-full ${acc.swatchClass}`} />
@@ -2282,14 +2404,26 @@ function SettingsScreen({
             Preview what first-time visitors see before signing in, or test the landing page onboarding.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onExitToLanding}
-          className="tap-feedback py-2.5 px-4 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-semibold text-xs flex items-center justify-center gap-2 hover:bg-light-surface-container-high transition-colors"
-        >
-          <span className="material-symbols-outlined text-sm">public</span>
-          <span>Switch to Visitor Landing Page</span>
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            onClick={onExitToLanding}
+            className="flex-1 tap-feedback py-2.5 px-4 rounded-full bg-[#5C2E0E] dark:bg-[#DFB693] text-white dark:text-[#261104] font-semibold text-xs flex items-center justify-center gap-2 hover:bg-[#472209] transition-colors"
+          >
+            <span className="material-symbols-outlined text-sm">public</span>
+            <span>Visitor Landing Page</span>
+          </button>
+          {onReplaySplash && (
+            <button
+              type="button"
+              onClick={onReplaySplash}
+              className="tap-feedback py-2.5 px-4 rounded-full border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-white dark:bg-[#1E1B18] text-light-on-surface dark:text-dark-on-surface font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-[#F3F4F6] transition-colors"
+            >
+              <span className="material-symbols-outlined text-sm">play_circle</span>
+              <span>Replay Splash</span>
+            </button>
+          )}
+        </div>
       </section>
     </>
   )
@@ -2437,9 +2571,8 @@ function IdeaDrawer({
   }
 
   const generateScript = () => {
-    const script = `HOOK\n${
-      draft.hook || `Stop scrolling—this is for anyone wanting to ${draft.title.toLowerCase()}.`
-    }\n\nSETUP\nTurn off the overhead lamp and setup your natural light right now.\n\nVALUE\nShare your three clearest lessons, each with a real example.\n\nCTA\nSave this for your next weekend studio session.`
+    const script = `HOOK\n${draft.hook || `Stop scrolling—this is for anyone wanting to ${draft.title.toLowerCase()}.`
+      }\n\nSETUP\nTurn off the overhead lamp and setup your natural light right now.\n\nVALUE\nShare your three clearest lessons, each with a real example.\n\nCTA\nSave this for your next weekend studio session.`
     setDraft({ ...draft, script, duration: '0:30' })
   }
 
@@ -2486,11 +2619,10 @@ function IdeaDrawer({
               {/* 2.1: Speech-to-text toggle */}
               <button
                 type="button"
-                className={`flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border transition-colors ${
-                  isListening
-                    ? 'bg-red-500 text-white border-red-500 record-pulse'
-                    : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
-                }`}
+                className={`flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border transition-colors ${isListening
+                  ? 'bg-red-500 text-white border-red-500 record-pulse'
+                  : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
+                  }`}
                 onClick={toggleSpeechRecognition}
               >
                 <span className="material-symbols-outlined text-[17px]">
@@ -2539,22 +2671,20 @@ function IdeaDrawer({
           <div className="flex gap-gutter-lg border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs">
             <button
               type="button"
-              className={`font-label text-label-md pb-gutter-xs transition-colors ${
-                drawerTab === 'details'
-                  ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-              }`}
+              className={`font-label text-label-md pb-gutter-xs transition-colors ${drawerTab === 'details'
+                ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
               onClick={() => setDrawerTab('details')}
             >
               Details
             </button>
             <button
               type="button"
-              className={`font-label text-label-md pb-gutter-xs flex items-center gap-gutter-xs transition-colors ${
-                drawerTab === 'ai'
-                  ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-              }`}
+              className={`font-label text-label-md pb-gutter-xs flex items-center gap-gutter-xs transition-colors ${drawerTab === 'ai'
+                ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
               onClick={() => setDrawerTab('ai')}
             >
               <span className="material-symbols-outlined text-title-md">auto_awesome</span>

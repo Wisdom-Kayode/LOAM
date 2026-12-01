@@ -257,31 +257,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="flex items-center gap-1 bg-[#E3E2DF] dark:bg-[#121412] p-1 rounded-lg text-xs font-semibold">
                 <button
                   onClick={() => setActivePreviewTab('pipeline')}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    activePreviewTab === 'pipeline'
-                      ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
-                      : 'text-[#576157] dark:text-[#8D928B]'
-                  }`}
+                  className={`px-3 py-1 rounded-md transition-colors ${activePreviewTab === 'pipeline'
+                    ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
+                    : 'text-[#576157] dark:text-[#8D928B]'
+                    }`}
                 >
                   🌱 Ideas Pipeline
                 </button>
                 <button
                   onClick={() => setActivePreviewTab('calendar')}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    activePreviewTab === 'calendar'
-                      ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
-                      : 'text-[#576157] dark:text-[#8D928B]'
-                  }`}
+                  className={`px-3 py-1 rounded-md transition-colors ${activePreviewTab === 'calendar'
+                    ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
+                    : 'text-[#576157] dark:text-[#8D928B]'
+                    }`}
                 >
                   📅 Urgency Ledger
                 </button>
                 <button
                   onClick={() => setActivePreviewTab('ai')}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    activePreviewTab === 'ai'
-                      ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
-                      : 'text-[#576157] dark:text-[#8D928B]'
-                  }`}
+                  className={`px-3 py-1 rounded-md transition-colors ${activePreviewTab === 'ai'
+                    ? 'bg-white dark:bg-[#292A28] text-[#1B1C1A] dark:text-white shadow-xs'
+                    : 'text-[#576157] dark:text-[#8D928B]'
+                    }`}
                 >
                   ✨ Studio AI
                 </button>
@@ -729,11 +726,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               key={stage.stage}
               onClick={() => setActiveStageStep(idx)}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
-                activeStageStep === idx
-                  ? 'bg-[#3B523F] dark:bg-[#B3CDB5] text-white dark:text-[#121412] shadow-sm'
-                  : 'bg-white dark:bg-[#1E201E] border border-[#DFE4DC] dark:border-[#292A28] text-[#576157] dark:text-[#BFC9BE] hover:bg-[#F5F3F0]'
-              }`}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${activeStageStep === idx
+                ? 'bg-[#3B523F] dark:bg-[#B3CDB5] text-white dark:text-[#121412] shadow-sm'
+                : 'bg-white dark:bg-[#1E201E] border border-[#DFE4DC] dark:border-[#292A28] text-[#576157] dark:text-[#BFC9BE] hover:bg-[#F5F3F0]'
+                }`}
             >
               <span>{stage.emoji}</span>
               <span>{stage.stage}</span>
