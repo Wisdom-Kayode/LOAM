@@ -90,7 +90,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
               }
             } catch (error) {
               const code = error && typeof error === 'object' && 'code' in error ? error.code : ''
-              setMessage(!reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'We could not send a reset link. Check your connection and try again.' : create ? 'Could not create your account. Check your details and try again.' : 'Could not sign in. Check your credentials and confirm your email.')
+              setMessage(!reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'We could not send a reset link. Check your connection and try again.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Check your connection and try again.')
             } finally {
               setPending(false)
               setCaptchaToken('')

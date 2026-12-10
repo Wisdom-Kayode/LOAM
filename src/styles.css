@@ -1057,3 +1057,14 @@ html, body, #root { min-height:100%; background:var(--surface); color:var(--fg);
 [data-theme="dark"] .loam-auth-page { background:var(--surface); }
 .loam-auth-content .loam-auth-heading h1,.loam-auth-welcome h1 { color:var(--fg); }
 @media(min-height:760px) { .loam-auth-welcome { gap:30px; padding-top:36px; } .loam-auth-welcome > .loam-auth-submit { margin-top:48px; } }
+
+/* Compact onboarding rhythm and proportionate primary actions. */
+.loam-auth-welcome { gap:14px; padding:8px 0 18px; }
+.loam-auth-welcome .loam-onboarding-dots { margin-bottom:6px; }
+.loam-auth-hero-avatar .loam-avatar-svg { width:150px; height:150px; }
+.loam-auth-welcome .loam-auth-wordmark { width:170px; height:62px; margin:0; }
+.loam-auth-welcome h1 { margin-top:2px; }
+.loam-auth-welcome > .loam-auth-submit { margin-top:12px; width:min(100%,250px); min-height:44px; }
+.loam-auth-page .loam-auth-content form > .loam-auth-submit { width:min(100%,280px); justify-self:center; min-height:44px; margin-top:8px; }
+.loam-auth-welcome .loam-auth-switch { margin-top:4px; }
+@media(min-height:760px) { .loam-auth-welcome { gap:18px; padding-top:18px; } .loam-auth-welcome > .loam-auth-submit { margin-top:20px; } }
