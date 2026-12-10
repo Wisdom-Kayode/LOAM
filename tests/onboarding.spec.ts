@@ -1,5 +1,19 @@
 import { test, expect } from '@playwright/test'
 
+test('email throttling is explained inline without blaming connectivity', async ({ page }) => {
+  await page.route('**/src/lib/supabase.ts*', (route) => route.fulfill({ contentType: 'application/javascript', body: `export const supabase={auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),resetPasswordForEmail:async()=>({error:{code:'over_email_send_rate_limit',status:429}})}};` }))
+  await page.goto('/?entry=login')
+  await page.getByLabel('Email address', { exact: true }).fill('creator@example.invalid')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  const error = page.getByRole('alert')
+  await expect(error).toContainText('temporarily paused sending')
+  await expect(error).not.toContainText('Check your connection')
+  const bounds = await error.boundingBox()
+  const submit = await page.getByRole('button', { name: 'Send reset link' }).boundingBox()
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(submit!.y)
+})
+
 test('welcome leads to signup, password visibility, login, and recovery', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?entry=welcome')

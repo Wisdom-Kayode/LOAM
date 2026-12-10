@@ -1068,3 +1068,9 @@ html, body, #root { min-height:100%; background:var(--surface); color:var(--fg);
 .loam-auth-page .loam-auth-content form > .loam-auth-submit { width:min(100%,280px); justify-self:center; min-height:44px; margin-top:8px; }
 .loam-auth-welcome .loam-auth-switch { margin-top:4px; }
 @media(min-height:760px) { .loam-auth-welcome { gap:18px; padding-top:18px; } .loam-auth-welcome > .loam-auth-submit { margin-top:20px; } }
+
+.loam-auth-feedback { margin:-5px 8px 0; font-size:.8125rem; line-height:1.5; padding:0; border:0; background:transparent; }
+.loam-auth-feedback.is-error { color:#b42332; }
+.loam-auth-feedback.is-success { color:#26733d; }
+[data-theme="dark"] .loam-auth-feedback.is-error { color:#ff9da7; }
+[data-theme="dark"] .loam-auth-feedback.is-success { color:#9bdfa9; }

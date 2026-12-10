@@ -20,6 +20,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
   const reset = mode === 'reset'
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
+  const [messageSuccess, setMessageSuccess] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   const [challenge, setChallenge] = useState(0)
   const captchaUnavailable = useCallback(() => {
@@ -28,13 +29,13 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
   }, [])
 
   const navigate = (next: 'sign-in' | 'create' | 'reset') => {
-    setMode(next); setWelcome(false); setMessage(''); setShowPassword(false)
+    setMode(next); setWelcome(false); setMessage(''); setMessageSuccess(false); setShowPassword(false)
     try { localStorage.setItem('loam-welcomed', 'true') } catch { /* onboarding remains usable */ }
   }
   const googleSignIn = async () => {
     if (pending) return
     if (!supabase) { setMessage('Google sign-in is unavailable because account access has not been configured. Please try again after setup.'); return }
-    setPending(true); setMessage('')
+    setPending(true); setMessage(''); setMessageSuccess(false)
     try {
       const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href } })
       if (error) throw error
@@ -72,6 +73,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
             }
             setPending(true)
             setMessage('')
+            setMessageSuccess(false)
             try {
               if (reset) {
                 const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -79,18 +81,20 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
                   redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href,
                 })
                 if (error) throw error
+                setMessageSuccess(true)
                 setMessage('If this email has an account, you’ll receive a password reset link.')
               } else if (create) {
                 const { data, error } = await supabase.auth.signUp({ email, password, options: { captchaToken: captchaToken || undefined, data: { display_name: displayName } } })
                 if (error) throw error
-                if (!data.session) setMessage('Check your email for a confirmation link.')
+                if (!data.session) { setMessageSuccess(true); setMessage('Check your email for a confirmation link.') }
               } else {
                 const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } })
                 if (error) throw error
               }
             } catch (error) {
               const code = error && typeof error === 'object' && 'code' in error ? error.code : ''
-              setMessage(!reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'We could not send a reset link. Check your connection and try again.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Check your connection and try again.')
+              const rateLimited = code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || (error && typeof error === 'object' && 'status' in error && error.status === 429)
+              setMessage(rateLimited ? 'Too many emails have been requested. The email service has temporarily paused sending. Please wait before requesting another link.' : !navigator.onLine ? 'You are offline. Reconnect, then try again.' : !reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'The email service could not send your reset link. Please try again later. Your internet connection may be working normally.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Please try again.')
             } finally {
               setPending(false)
               setCaptchaToken('')
@@ -98,15 +102,15 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
             }
           }}>
         {create && <label className="loam-auth-field"><UserRound aria-hidden="true" size={20} /><span className="loam-sr-only">Display name</span><input name="displayName" aria-label="Display name" placeholder="Full name" autoComplete="nickname" maxLength={60} required pattern=".*\S.*" disabled={pending} /></label>}
-        <label className="loam-auth-field"><Mail aria-hidden="true" size={20} /><span className="loam-sr-only">Email address</span><input name="email" aria-label="Email address" placeholder="Enter Email Address" value={emailValue} onChange={(event) => setEmailValue(event.target.value)} type="email" autoComplete="email" required disabled={pending} /></label>
-        {!reset && <label className="loam-auth-field"><LockKeyhole aria-hidden="true" size={20} /><span className="loam-sr-only">Password</span><input name="password" aria-label="Password" placeholder="Enter Password" type={showPassword ? 'text' : 'password'} minLength={create ? 10 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required disabled={pending} /><button type="button" className="loam-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <Eye size={20} /> : <EyeOff size={20} />}</button></label>}
+        <label className="loam-auth-field"><Mail aria-hidden="true" size={20} /><span className="loam-sr-only">Email address</span><input name="email" aria-label="Email address" aria-invalid={Boolean(message && !messageSuccess)} aria-describedby={message ? 'auth-feedback' : undefined} placeholder="Enter Email Address" value={emailValue} onChange={(event) => setEmailValue(event.target.value)} type="email" autoComplete="email" required disabled={pending} /></label>
+        {!reset && <label className="loam-auth-field"><LockKeyhole aria-hidden="true" size={20} /><span className="loam-sr-only">Password</span><input name="password" aria-label="Password" aria-invalid={Boolean(message && !messageSuccess)} aria-describedby={message ? 'auth-feedback' : undefined} placeholder="Enter Password" type={showPassword ? 'text' : 'password'} minLength={create ? 10 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required disabled={pending} /><button type="button" className="loam-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <Eye size={20} /> : <EyeOff size={20} />}</button></label>}
+        {message && <p id="auth-feedback" className={messageSuccess ? 'loam-auth-feedback is-success' : 'loam-auth-feedback is-error'} role={messageSuccess ? 'status' : 'alert'}>{message}</p>}
         {!reset && !create && <button type="button" className="loam-auth-forgot" disabled={pending} onClick={() => navigate('reset')}>Forgot password?</button>}
         {turnstileSiteKey && <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setCaptchaToken} onUnavailable={captchaUnavailable} />}
         <button type="submit" className="loam-primary-button loam-auth-submit" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? reset ? 'Sending link...' : create ? 'Creating account...' : 'Logging in...' : reset ? 'Send reset link' : create ? 'Create account' : 'Log in'}</button>
       </form>
       {!reset && <><div className="loam-auth-divider"><span />or continue with<span /></div>
         <button type="button" className="loam-google-button" disabled={pending || import.meta.env.VITE_GOOGLE_AUTH_ENABLED !== 'true'} title={import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true' ? undefined : 'Google sign-in setup is pending. Use email sign-in.'} onClick={googleSignIn}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button></>}
-      {message && <p className="loam-auth-message" role="status">{message}</p>}
       <p className="loam-auth-switch">{reset ? 'Remember your password?' : create ? 'Already have an account?' : "Don't have an account?"} <button type="button" disabled={pending} onClick={() => navigate(create || reset ? 'sign-in' : 'create')}>{create || reset ? 'Log in' : 'Sign up'}</button></p>
     </section>}
     <footer className="loam-entry-footer"><button type="button" onClick={onOverview}>About Loam</button>{contactEmail && <><a href={import.meta.env.BASE_URL + 'privacy'}>Privacy</a><a href={import.meta.env.BASE_URL + 'terms'}>Terms</a></>}</footer>
