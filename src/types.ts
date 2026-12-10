@@ -11,19 +11,25 @@ export interface AudioRecording {
 }
 
 export interface Idea {
+  nextStep?: string
+  angle?: string
+  transcript?: string
+  filmingChecklist?: string[]
+  reminderAt?: string
+  updatedAt?: string
   id: string
   title: string
   note: string
   status: Status
   tags: string[]
   createdAt: string
+  postedAt?: string
   scheduledFor?: string
   scheduledTime?: string
   hook?: string
   script?: string
   duration?: string
   isResurfaced?: boolean
-  daysAgo?: number
   tagCategory?: string
   audioRecording?: AudioRecording
   isPinned?: boolean
@@ -32,13 +38,18 @@ export interface Idea {
 }
 
 export interface Profile {
+  assistantAnimations?: boolean
+  studioName?: string
+  themeMode?: 'light' | 'dark' | 'system'
+  showStreak?: boolean
   name: string
   handle: string
   weeklyGoal: number
+  topics?: string
   dark: boolean
   accent: AccentChoice
-  streakDays: number
   freezeCredits: number
+  frozenWeeks?: string[]
   totalFreezes: number
   morningNudge: boolean
   resurfaceSeeds: boolean
@@ -63,15 +74,5 @@ export interface ChatSession {
   ideaId?: string
   ideaTitle?: string
   messages: ChatMessage[]
-}
-
-export interface UserSession {
-  isAuthenticated: boolean
-  isGuest: boolean
-  user?: {
-    name: string
-    email: string
-    avatar?: string
-  }
 }
 

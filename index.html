@@ -2,163 +2,39 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>LOAM — Creator Studio</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/logos/loam-icon.jpg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#5C2E0E" />
+    <meta name="theme-color" content="#4b9760" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
-      .material-symbols-outlined {
-        display: inline-block;
-        width: 1em;
-        height: 1em;
-        line-height: 1 !important;
-        box-sizing: content-box;
-        overflow: hidden;
-        white-space: nowrap;
-        direction: ltr;
-        vertical-align: middle;
-      }
       #boot-splash {
         position: fixed;
         inset: 0;
-        background: #FDF9EC;
+        background: radial-gradient(ellipse at 0 100%, #c8eaff, transparent 65%), radial-gradient(ellipse at 100% 0, #ddf6e5, transparent 60%), #f4f7ff;
         display: flex;
         align-items: center;
         justify-content: center;
         z-index: 9999;
       }
+      #boot-splash img { animation: boot-reveal .5s ease-out both; }
+      @keyframes boot-reveal { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+      @media (prefers-reduced-motion: reduce) { #boot-splash img { animation: none; } }
       .dark #boot-splash {
-        background: #14100D;
+        background: #1c1511;
       }
     </style>
   </head>
   <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
     <div id="root">
       <div id="boot-splash">
-        <div style="width:76px;height:76px;border-radius:9999px;overflow:hidden;box-shadow:0 12px 30px rgba(92,46,14,0.22);">
-          <img src="/logos/loam-icon.jpg" alt="LOAM" style="width:100%;height:100%;object-fit:cover;transform:scale(1.12);" />
-        </div>
+        <img src="/logos/loam-wordmark-light.svg" alt="Loam" width="209" height="80" />
       </div>
-      borderRadius: {
-      'sm': '4px',
-      'DEFAULT': '8px',
-      'md': '12px',
-      'lg': '16px',
-      'xl': '24px',
-      'full': '9999px',
-      },
-      spacing: {
-      'gutter-xs': '4px',
-      'gutter-sm': '8px',
-      'gutter-md': '12px',
-      'gutter-lg': '16px',
-      'gutter-xl': '24px',
-      'section': '32px',
-      'page-margin': '20px',
-      },
-      fontFamily: {
-      'display': ['"Crimson Pro"', 'serif'],
-      'headline': ['"Crimson Pro"', 'serif'],
-      'title': ['"Inter"', 'sans-serif'],
-      'body': ['"Inter"', 'sans-serif'],
-      'label': ['"Inter"', 'sans-serif'],
-      'mono': ['"Source Code Pro"', 'monospace'],
-      },
-      fontSize: {
-      'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '600' }],
-      'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
-      'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
-      'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
-      'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
-      'title-md': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '600' }],
-      'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
-      'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
-      'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
-      'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
-      'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
-      'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '500' }],
-      'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
-      'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
-      'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '500' }],
-      },
-      transitionDuration: {
-      'state-change': '100ms',
-      'surface-enter': '240ms',
-      'tab-slide': '220ms',
-      'card-stagger': '280ms',
-      },
-      transitionDelay: {
-      'state-change': '0ms',
-      'surface-enter': '0ms',
-      'tab-slide': '0ms',
-      'card-stagger': '45ms',
-      },
-      transitionTimingFunction: {
-      'state-change': 'ease-out',
-      'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
-      'tab-slide': 'cubic-bezier(0.2, 0, 0, 1)',
-      'card-stagger': 'cubic-bezier(0.2, 0, 0, 1)',
-      },
-      },
-      };
-      </script>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600;700&display=swap"
-        rel="stylesheet" />
-      <link
-        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
-        rel="stylesheet" />
-      <style>
-        .material-symbols-outlined {
-          display: inline-block;
-          width: 1em;
-          height: 1em;
-          line-height: 1 !important;
-          box-sizing: content-box;
-          overflow: hidden;
-          white-space: nowrap;
-          direction: ltr;
-          vertical-align: middle;
-        }
-
-        #boot-splash {
-          position: fixed;
-          inset: 0;
-          background: #FDF9EC;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 9999;
-        }
-
-        .dark #boot-splash {
-          background: #14100D;
-        }
-      </style>
-      </head>
-
-      <body
-        class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
-        <div id="root">
-          <div id="boot-splash">
-            <div
-              style="width:76px;height:76px;border-radius:9999px;overflow:hidden;box-shadow:0 12px 30px rgba(92,46,14,0.22);">
-              <img src="/logos/loam-icon.jpg" alt="LOAM"
-                style="width:100%;height:100%;object-fit:cover;transform:scale(1.12);" />
-            </div>
-          </div>
-          <script type="module" src="/src/main.tsx"></script>
-      </body>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

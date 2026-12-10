@@ -1,9 +1,14 @@
 services:
-  seedspace:
+  loam:
     build:
       context: .
       dockerfile: Dockerfile
-    image: seedspace:local
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+        LOAM_CONTACT_EMAIL: ${LOAM_CONTACT_EMAIL:-}
+        LOAM_TURNSTILE_SITE_KEY: ${LOAM_TURNSTILE_SITE_KEY:-}
+    image: loam:local
     ports:
       - "8080:8080"
     restart: unless-stopped

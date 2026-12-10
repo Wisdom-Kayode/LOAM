@@ -1,0 +1,17 @@
+project_id = "loam"
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:4173", "http://localhost:8080"]
+minimum_password_length = 10
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+
+[auth.email]
+enable_confirmations = true
+
+[functions.ai-chat]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

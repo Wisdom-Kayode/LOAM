@@ -1,21 +1,17 @@
 {
-  "name": "LOAM — Creator Studio",
+  "name": "LOAM \u2014 Creator Studio",
   "short_name": "LOAM",
   "description": "Grow every content idea from raw voice spark to published post.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FDF9EC",
-  "theme_color": "#5C2E0E",
+  "background_color": "#f4f7ff",
+  "theme_color": "#4b9760",
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
-    },
-    {
-      "src": "/logos/loam-icon.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

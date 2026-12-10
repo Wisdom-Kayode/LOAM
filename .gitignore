@@ -76,3 +76,6 @@ coverage/
 ehthumbs.db
 Thumbs.db
 desktop.ini
+
+/test-results/
+/playwright-report/

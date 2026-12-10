@@ -1,0 +1,486 @@
+import { assistantFeedback } from '../lib/feedback'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
+import { requestAi } from '../lib/ai'
+import { useEffect,useRef,useState } from 'react'
+import type {
+Idea,
+Status
+} from '../types'
+
+
+export function IdeaDrawer({
+  idea,
+  isNew,
+  aiAvailable,
+  onClose,
+  onSave,
+  onDelete,
+  relatedIdeas,
+  topics,
+  draftStorageKey,
+}: {
+  idea: Idea
+  isNew: boolean
+  aiAvailable: boolean
+  onClose: () => void
+  onSave: (i: Idea) => void
+  onDelete: (id: string) => void
+  relatedIdeas: Idea[]
+  draftStorageKey: string
+  topics?: string
+}) {
+  const [draft, setDraft] = useState<Idea>(() => {
+    try { const cached = JSON.parse(localStorage.getItem(draftStorageKey) ?? 'null'); return cached?.id === idea.id ? cached : idea } catch { return idea }
+  })
+  const [draftPersistence, setDraftPersistence] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (JSON.stringify(draft) === JSON.stringify(idea)) return
+      try { localStorage.setItem(draftStorageKey, JSON.stringify(draft)); setDraftPersistence('Draft saved on this device.') }
+      catch { setDraftPersistence('Could not save this draft on your device. Keep this window open and free some browser storage.') }
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [draft, draftStorageKey, idea])
+  const latestDraft = useRef(draft)
+  latestDraft.current = draft
+  useEffect(() => {
+    const persist = () => { try { if (JSON.stringify(latestDraft.current) !== JSON.stringify(idea)) localStorage.setItem(draftStorageKey, JSON.stringify(latestDraft.current)) } catch { /* browser storage warning is shown in the editor */ } }
+    window.addEventListener('pagehide', persist)
+    return () => window.removeEventListener('pagehide', persist)
+  }, [draftStorageKey, idea])
+  const related = relatedIdeas.filter((item) => item.id !== draft.id && (
+    item.tags.some((tag) => draft.tags.includes(tag)) ||
+    draft.title.toLowerCase().split(/\W+/).some((word) => word.length > 4 && item.title.toLowerCase().split(/\W+/).includes(word))
+  )).slice(0, 5)
+  const [development, setDevelopment] = useState<'angle' | 'research' | 'related' | null>(null)
+  const [drawerTab, setDrawerTab] = useState<'details' | 'ai'>('details')
+
+  const closeSafely = () => {
+    if (isRecording) { setAiError('Stop your recording before closing.'); return }
+    let recovered = false
+    try { recovered = Boolean(localStorage.getItem(draftStorageKey)) } catch { /* fall back to in-memory comparison */ }
+    if ((recovered || JSON.stringify(draft) !== JSON.stringify(idea)) && !window.confirm('Discard unsaved changes to this idea?')) return
+    try { localStorage.removeItem(draftStorageKey) } catch { /* no content is transmitted */ }
+    onClose()
+  }
+
+  // Speech-to-text state
+  const [isListening, setIsListening] = useState(false)
+  const recognitionRef = useRef<any>(null)
+
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const recordingTimerRef = useRef<any>(null)
+
+  useEffect(() => { assistantFeedback(isListening || isRecording ? 'listening' : 'idle'); return () => assistantFeedback('idle') }, [isListening, isRecording])
+
+  const mounted = useRef(true)
+
+  // Clean up on unmount
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (recognitionRef.current) recognitionRef.current.stop()
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current)
+      const recorder = mediaRecorderRef.current
+      if (recorder?.state === 'recording') {
+        recorder.onstop = null
+        recorder.stop()
+        recorder.stream.getTracks().forEach((track) => track.stop())
+      }
+    }
+  }, [])
+
+  // 2.1: Live Speech to Text function
+  const toggleSpeechRecognition = () => {
+    if (isListening) {
+      if (recognitionRef.current) recognitionRef.current.stop()
+      setIsListening(false)
+      return
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRecognition) {
+      setAiError('This browser cannot transcribe speech. Record a voice note or type your idea instead.')
+      return
+    }
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.continuous = true
+      recognition.interimResults = false
+      recognition.lang = 'en-US'
+
+      recognition.onstart = () => setIsListening(true)
+      recognition.onend = () => setIsListening(false)
+      recognition.onerror = () => setIsListening(false)
+
+      recognition.onresult = (event: any) => {
+        let transcript = ''
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          transcript += event.results[i][0].transcript
+        }
+        if (transcript.trim()) {
+          setDraft((prev) => ({
+            ...prev,
+            title: prev.title ? prev.title : transcript.slice(0, 40),
+            note: prev.note ? `${prev.note} ${transcript}` : transcript,
+          }))
+        }
+      }
+
+      recognitionRef.current = recognition
+      recognition.start()
+    } catch {
+      setIsListening(false)
+    }
+  }
+
+  // 2.2: Voice Recording function
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return }
+      audioChunksRef.current = []
+      const recorder = new MediaRecorder(stream)
+      const startedAt = Date.now()
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType })
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          const base64Audio = reader.result as string
+          setDraft((prev) => ({
+            ...prev,
+            audioRecording: {
+              dataUrl: base64Audio,
+              duration: Math.round((Date.now() - startedAt) / 1000),
+              recordedAt: new Date().toISOString(),
+            },
+          }))
+        }
+        reader.readAsDataURL(audioBlob)
+
+        // Stop media tracks
+        stream.getTracks().forEach((track) => track.stop())
+        clearInterval(recordingTimerRef.current)
+        setIsRecording(false)
+        setRecordingSeconds(0)
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setIsRecording(true)
+
+      setRecordingSeconds(0)
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((sec) => sec + 1)
+      }, 1000)
+    } catch {
+      setAiError('LOAM could not access your microphone. Check microphone permission in your browser settings, then try recording again.')
+    }
+  }
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const deleteVoiceRecording = () => {
+    setDraft((prev) => ({ ...prev, audioRecording: undefined }))
+  }
+
+  const aiRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => aiRequest.current?.abort(), [])
+  const [aiPending, setAiPending] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const generateScript = async () => {
+    if (!draft.title.trim() || aiPending) return
+    aiRequest.current = new AbortController()
+    setAiPending(true)
+    setAiError('')
+    try {
+      const input = [
+        'Title: ' + draft.title,
+        draft.hook && 'Hook: ' + draft.hook,
+        draft.note && 'Notes: ' + draft.note,
+        draft.angle && 'Creator angle: ' + draft.angle,
+        draft.transcript && 'Original transcript: ' + draft.transcript,
+      ].filter(Boolean).join('\n')
+      const script = await requestAi('script', input, aiRequest.current.signal)
+      setDraft((current) => ({ ...current, script, duration: '0:30' }))
+    } catch (failure) {
+      setAiError(failure instanceof Error ? failure.message : 'Could not create a script.')
+    } finally {
+      setAiPending(false)
+    }
+  }
+
+
+  return (
+    <Modal label={isNew ? "New idea" : "Edit idea"} className="loam-modal loam-drawer" onClose={closeSafely}>
+      <div className="flex min-h-full flex-col">
+        <header className="px-page-margin py-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Close idea"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface dark:text-dark-on-surface"
+            onClick={closeSafely}
+          >
+            <Icon name="close" className="text-title-lg" />
+          </button>
+          <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-primary/30 text-light-primary dark:text-dark-primary">
+            {draft.status.toUpperCase()}
+          </span>
+          <button
+            type="button"
+            className="tap-feedback px-gutter-md py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+            disabled={isRecording || (!draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
+            onClick={() => onSave({ ...draft, title: draft.title.trim() || draft.note.trim().slice(0, 80) || 'Voice idea', updatedAt: new Date().toISOString() })}
+          >
+            Save
+          </button>
+        </header>
+
+        <div className="p-page-margin flex flex-col gap-gutter-lg flex-1">
+          {draftPersistence && <p role="status" className="loam-muted">{draftPersistence}</p>}
+          {aiError && <p role="alert">{aiError}</p>}
+          <input
+            className="w-full font-headline text-display-lg-mobile bg-transparent border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs outline-none text-light-on-surface dark:text-dark-on-surface"
+            aria-label="Idea title"
+            placeholder="Optional title. A rough thought is enough."
+            maxLength={200}
+            value={draft.title}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+          />
+
+          {!isNew && <section className="loam-tile loam-preferences">
+            <h2 className="text-title-md">Pick up where you left off</h2>
+            <label>Your next small step<input maxLength={200} value={draft.nextStep ?? ''} placeholder="Add one example, choose a hook, record the opening..."
+              onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
+            <div className="flex flex-wrap gap-2">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-inverse-button" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
+            <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
+            <label>Remind me when I return after<input type="datetime-local" value={draft.reminderAt ?? ''} onChange={(event) => setDraft((current) => ({ ...current, reminderAt: event.target.value }))} /></label>
+            <p className="loam-muted">This reminder appears in Loam when you return. Clear the date to pause it.</p>
+            <label>Transcript or notes from your recording<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>
+            <p className="loam-muted">Keep the original recording below. Saved recordings are not automatically transcribed yet.</p>
+            <h3>Ready to film</h3>
+            {['Opening chosen', 'Example prepared', 'Shot setup ready', 'First take recorded'].map((item) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {item}</label>)}
+          </section>}
+
+          {/* Quick Capture Voice Toolbar: Speech-to-Text & Voice Recording */}
+          <div className="p-3 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container flex flex-col gap-2">
+            <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
+              Voice capture
+            </span>
+            <div className="flex items-center gap-2">
+              {/* 2.1: Speech-to-text toggle */}
+              <button
+                type="button"
+                className={`flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border transition-colors ${isListening
+                  ? 'bg-red-500 text-white border-red-500 record-pulse'
+                  : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
+                  }`}
+                onClick={toggleSpeechRecognition}
+              >
+                <Icon name={isListening ? 'graphic_eq' : 'mic'} className="text-[17px]" />
+                <span>{isListening ? 'Listening...' : 'Speech to Text'}</span>
+              </button>
+
+              {/* 2.2: Voice recorder button */}
+              {!isRecording ? (
+                <button
+                  type="button"
+                  className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface"
+                  onClick={startVoiceRecording}
+                >
+                  <Icon name="fiber_manual_record" className="text-[17px]" />
+                  <span>Record Voice</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-red-600 text-white border-red-600 record-pulse"
+                  onClick={stopVoiceRecording}
+                >
+                  <Icon name="stop" className="text-[17px]" />
+                  <span>Stop ({recordingSeconds}s)</span>
+                </button>
+              )}
+            </div>
+
+            {/* Live Audio Recording Player if recorded */}
+            {draft.audioRecording && (
+              <div className="mt-2 p-2 rounded bg-light-surface-lowest dark:bg-dark-surface-container-high flex flex-col gap-1 border border-light-outline-variant/40">
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span>VOICE NOTE ATTACHED</span>
+                  <button type="button" onClick={deleteVoiceRecording} className="text-red-500 hover:underline">
+                    Remove
+                  </button>
+                </div>
+                <audio controls src={draft.audioRecording.dataUrl} className="w-full h-8" />
+              </div>
+            )}
+          </div>
+
+          {/* Drawer Tabs */}
+          <div className="flex gap-gutter-lg border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs">
+            <button
+              type="button"
+              className={`font-label text-label-md pb-gutter-xs transition-colors ${drawerTab === 'details'
+                ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              onClick={() => setDrawerTab('details')}
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              className={`font-label text-label-md pb-gutter-xs flex items-center gap-gutter-xs transition-colors ${drawerTab === 'ai'
+                ? 'border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              onClick={() => setDrawerTab('ai')}
+            >
+              <Icon name="auto_awesome" className="text-title-md" />
+              Script
+            </button>
+          </div>
+
+          {drawerTab === 'details' ? (
+            <div className="flex flex-col gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Notes
+                </span>
+                <textarea
+                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  rows={4}
+                  placeholder="Capture the details before they disappear..."
+                  value={draft.note}
+                  onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  STAGE
+                </span>
+                <select
+                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  value={draft.status}
+                  onChange={(e) => setDraft({ ...draft, status: e.target.value as Status })}
+                >
+                  <option value="seed">Idea</option>
+                  <option value="sprouting">Drafting</option>
+                  <option value="scripted">Scripted</option>
+                  <option value="posted">Posted</option>
+                </select>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    DATE
+                  </span>
+                  <input
+                    type="date"
+                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                    value={draft.scheduledFor || ''}
+                    onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value })}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    TIME
+                  </span>
+                  <input
+                    type="time"
+                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary font-mono"
+                    value={draft.scheduledTime ?? ''}
+                    onChange={(e) => setDraft({ ...draft, scheduledTime: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              {!isNew && (
+                <div className="pt-gutter-md">
+                  <button
+                    type="button"
+                    className="text-light-error dark:text-dark-error text-body-sm font-label"
+                    onClick={() => onDelete(draft.id)}
+                  >
+                    Move to Trash
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-gutter-md">
+              {!aiAvailable && <p className="loam-muted">Sign in to generate a script.</p>}
+              <button
+                type="button"
+                className="tap-feedback rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-md flex items-center gap-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container text-left"
+                onClick={generateScript}
+                disabled={!aiAvailable || aiPending || !draft.title.trim()}
+              >
+                <Icon name="edit_note" className="text-title-lg text-light-primary dark:text-dark-primary" />
+                <div className="flex flex-col">
+                  <span className="font-title text-title-md">{aiPending ? 'Drafting…' : 'Draft a 30-second script'}</span>
+                  <small className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Hook, beats, and a natural CTA
+                  </small>
+                </div>
+              </button>
+
+              {aiError && <p role="alert">{aiError}</p>}
+              <div className="loam-development">
+                <p>Choose how to develop this idea</p>
+                <div>
+                  <button type="button" aria-pressed={development === 'angle'} onClick={() => setDevelopment('angle')}>Find an angle</button>
+                  <button type="button" aria-pressed={development === 'research'} onClick={() => setDevelopment('research')}>Plan the research</button>
+                  <button type="button" aria-pressed={development === 'related'} onClick={() => setDevelopment('related')}>Compare past ideas</button>
+                </div>
+                {development === 'angle' && (
+                  <p>For “{draft.title || 'this idea'}”, pick one audience question you can answer with a specific example.{topics && ` Consider how it connects to your topics: ${topics}.`}</p>
+                )}
+                {development === 'research' && (
+                  <p>Write down the claim you want to make, find the original source, and record its date and link in your idea notes. Check what the source actually supports before writing the hook.</p>
+                )}
+                {development === 'related' && (related.length ? (
+                  <ul className="list-disc pl-5">
+                    {related.map((item) => <li key={item.id}>{item.title} ({item.status})</li>)}
+                  </ul>
+                ) : <p>No ideas share a tag or a title keyword yet. Add tags to help LOAM find connections.</p>)}
+              </div>
+
+              <label className="grid gap-2">
+                Hook
+                <input className="loam-field" value={draft.hook ?? ''}
+                  onChange={(event) => setDraft((idea) => ({ ...idea, hook: event.target.value }))} />
+              </label>
+              <label className="grid gap-2">
+                Script
+                <textarea className="loam-field min-h-40" value={draft.script ?? ''}
+                  onChange={(event) => setDraft((idea) => ({ ...idea, script: event.target.value }))} />
+              </label>
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  )
+}

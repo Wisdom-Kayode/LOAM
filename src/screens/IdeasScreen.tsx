@@ -1,0 +1,83 @@
+import { Icon } from '../components/Icon'
+import { useState } from 'react'
+import type { Idea, Status } from '../types'
+import { SwipeableCard } from '../components/SwipeableCard'
+
+const stages: { id: Status; label: string }[] = [
+  { id: 'seed', label: 'Ideas' },
+  { id: 'sprouting', label: 'Drafting' },
+  { id: 'scripted', label: 'Scripted' },
+  { id: 'posted', label: 'Posted' },
+]
+
+export function IdeasScreen({
+  ideas, onSelectIdea, onNewSeed, onSwipeDelete, onSwipePrioritize, onOpenTrash,
+}: {
+  ideas: Idea[]
+  onSelectIdea: (idea: Idea) => void
+  onNewSeed: () => void
+  onSwipeDelete: (id: string) => void
+  onSwipePrioritize: (id: string) => void
+  onOpenTrash: () => void
+}) {
+  const [stage, setStage] = useState<Status | 'all'>('all')
+  const [query, setQuery] = useState('')
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const visible = ideas.filter((idea) => (stage === 'all' || idea.status === stage) && terms.every((term) => [idea.title, idea.note, idea.hook, idea.script, idea.transcript, idea.nextStep, ...idea.tags].filter(Boolean).join(' ').toLocaleLowerCase().includes(term)))
+
+  return (
+    <>
+      <header className="loam-screen-header loam-wrap">
+        <h1>Idea bank</h1>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="loam-icon-button" aria-label="Open trash" onClick={onOpenTrash}>
+            <Icon name="delete" />
+          </button>
+          <button type="button" className="loam-primary-button" onClick={onNewSeed}>New idea</button>
+        </div>
+      </header>
+
+      <label className="loam-search">Search all your ideas
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, notes, scripts, or tags" />
+      </label>
+      <p className="loam-muted" role="status">{visible.length} {visible.length === 1 ? 'idea' : 'ideas'} found</p>
+      <div className="loam-stage-filter" aria-label="Idea stage" role="group">
+        <button type="button" aria-pressed={stage === 'all'} onClick={() => setStage('all')}>All ideas <span>{ideas.length}</span></button>
+        {stages.map(({ id, label }) => (
+          <button type="button" key={id} aria-pressed={stage === id} onClick={() => setStage(id)}>
+            {label} <span>{ideas.filter((idea) => idea.status === id).length}</span>
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? <section className="loam-tile">
+        <h2 className="text-title-md">{query ? 'No matching ideas' : ideas.length ? 'This stage is empty' : 'Capture your first idea'}</h2>
+        <p className="loam-muted mt-1">{query ? 'Try another phrase or select All ideas.' : ideas.length ? 'Open an idea to move it to this stage.' : 'Save a title, a few notes, or a recording.'}</p>
+        <button type="button" className="loam-inverse-button" onClick={query ? () => { setQuery(''); setStage('all') } : onNewSeed}>{query ? 'Clear search' : 'Capture an idea'}</button>
+      </section> : <section className="loam-idea-grid" aria-label={stage === 'all' ? 'All ideas' : stages.find(({ id }) => id === stage)?.label}>
+        {visible.map((idea) => (
+          <SwipeableCard key={idea.id} onSwipeLeft={() => onSwipeDelete(idea.id)} onSwipeRight={() => onSwipePrioritize(idea.id)}
+            leftLabel="Trash" rightLabel={idea.isPinned ? 'Unpin' : 'Pin'}>
+            <article className="loam-tile loam-idea-card">
+              <button type="button" className="text-left min-w-0" onClick={() => onSelectIdea(idea)}>
+                <h2 className="text-title-md">{idea.title}</h2>
+                <p className="loam-muted">{idea.nextStep && `Next: ${idea.nextStep}`}</p>
+                {idea.note && <p className="loam-muted line-clamp-2 mt-1">{idea.note}</p>}
+              </button>
+              {idea.audioRecording && <audio controls src={idea.audioRecording.dataUrl} className="w-full" aria-label="Idea recording" />}
+              <footer className="flex justify-end gap-2">
+                <button type="button" className="loam-icon-button" aria-label={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
+                  aria-pressed={Boolean(idea.isPinned)} onClick={() => onSwipePrioritize(idea.id)}>
+                  <Icon name="push_pin" />
+                </button>
+                <button type="button" className="loam-icon-button" aria-label="Move idea to trash" onClick={() => onSwipeDelete(idea.id)}>
+                  <Icon name="delete" />
+                </button>
+              </footer>
+            </article>
+          </SwipeableCard>
+        ))}
+      </section>}
+    </>
+  )
+}

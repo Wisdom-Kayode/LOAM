@@ -1,0 +1,70 @@
+import { test, expect } from '@playwright/test'
+
+test('welcome leads to signup, password visibility, login, and recovery', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?entry=welcome')
+  await expect(page.getByRole('heading', { name: 'Welcome to LOAM' })).toBeVisible()
+  await page.getByRole('button', { name: 'Get started' }).click()
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Display name', exact: true }).fill('Alex')
+  await page.getByLabel('Password', { exact: true }).fill('example-password')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+})
+
+test('reviewing onboarding preserves the local workspace', async ({ page }) => {
+  await page.goto('/?entry=login')
+  await page.evaluate(() => localStorage.setItem('loam-v1:ideas', JSON.stringify([{ id: 'test-preserve', title: 'My saved idea', note: '', tags: [], status: 'seed', createdAt: '2026-12-09' }])))
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Explore local studio' })).toHaveCount(0)
+  await page.evaluate(() => localStorage.setItem('loam-v1:local-open', 'true'))
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible()
+  await expect(page).not.toHaveURL(/entry=/)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('loam-v1:ideas') || '[]')[0]?.title)).toBe('My saved idea')
+})
+
+
+test('authentication theme works even with an existing local workspace', async ({ page }) => {
+  await page.goto('/?entry=login')
+  await page.evaluate(() => localStorage.setItem('loam-v1:local-open', 'true'))
+  await page.reload()
+  await expect(page.getByPlaceholder('Enter Email Address')).toBeVisible()
+  await expect(page.getByPlaceholder('Enter Password')).toBeVisible()
+  await page.getByRole('button', { name: 'Use dark theme' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Use light theme' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByLabel('Email address', { exact: true }).fill('creator@example.invalid')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await expect(page.getByLabel('Email address', { exact: true })).toHaveValue('creator@example.invalid')
+})
+
+test('configured authentication sends reset email and enters the workspace after login', async ({ page }) => {
+  await page.route('**/src/lib/supabase.ts*', (route) => route.fulfill({ contentType: 'application/javascript', body: `
+    let callback; let session = null;
+    export const supabase = {auth:{
+      getSession:async()=>({data:{session}}),
+      onAuthStateChange:(fn)=>{callback=fn;return {data:{subscription:{unsubscribe(){}}}}},
+      resetPasswordForEmail:async(email)=>{window.__resetEmail=email;return {error:null}},
+      signInWithPassword:async()=>{session={user:{id:'auth-test',email:'creator@example.invalid',user_metadata:{display_name:'Alex'}}};callback('SIGNED_IN',session);return {data:{session},error:null}}
+    }};
+  ` }))
+  await page.goto('/?entry=login')
+  await page.getByLabel('Email address', { exact: true }).fill('creator@example.invalid')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(page.getByRole('status')).toContainText('If this email has an account')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __resetEmail: string }).__resetEmail)).toBe('creator@example.invalid')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+  await page.getByLabel('Password', { exact: true }).fill('test-password-only')
+  await page.getByRole('button', { name: 'Log in', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible()
+  await expect(page).not.toHaveURL(/entry=/)
+})
