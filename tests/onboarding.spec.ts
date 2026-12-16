@@ -87,8 +87,16 @@ test('Google shows a checking state until provider discovery finishes', async ({
   let finish!: () => void
   const pending = new Promise<void>(resolve => { finish = resolve })
   await page.route('**/auth/v1/settings', async route => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': 'apikey',
+    }
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers })
+      return
+    }
     await pending
-    await route.fulfill({ json: { external: { google: true } } })
+    await route.fulfill({ headers, json: { external: { google: true } } })
   })
   try {
     await page.goto('/?entry=login')
@@ -98,6 +106,31 @@ test('Google shows a checking state until provider discovery finishes', async ({
     finish()
   }
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+})
+
+test('the optional display name is collected in the welcome tour and editable in Settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('loam-v1:local-open', 'true')
+    if (!localStorage.getItem('loam-v1:tour')) localStorage.setItem('loam-v1:tour', 'pending')
+  })
+  await page.goto('/')
+  const tour = page.getByRole('dialog', { name: 'Studio tour' })
+  await tour.getByLabel('Display name').fill('Robin')
+  await tour.getByRole('button', { name: 'Save name' }).click()
+  await expect(tour.getByLabel('Display name')).toHaveCount(0)
+  for (let step = 1; step <= 9; step++) {
+    await expect(tour.getByText(step + ' of 9')).toBeVisible()
+    await tour.getByRole('button', { name: step === 9 ? 'Finish' : 'Next', exact: true }).click()
+  }
+  await page.reload()
+  await page.getByLabel('Open navigation').click()
+  await page.getByRole('button', { name: 'Open Settings' }).click()
+  await expect(page.getByLabel('Display name')).toHaveValue('Robin')
+  await expect(page.getByLabel('Display name')).toHaveCount(1)
+  await page.getByText('Replay studio tour').click()
+  await expect(tour).toBeVisible()
+  await tour.getByRole('button', { name: 'Skip' }).click()
+  await expect(tour).toHaveCount(0)
 })
 
 test('Google guidance preserves the email and only offers an existing local studio',async({page})=>{
