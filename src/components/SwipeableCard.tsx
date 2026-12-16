@@ -20,6 +20,7 @@ export function SwipeableCard({
   const isDragging = useRef(false)
 
   const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('.loam-recording-player')) return
     isDragging.current = true
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
     startX.current = clientX

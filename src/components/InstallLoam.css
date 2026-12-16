@@ -1,0 +1,19 @@
+.loam-install-card {
+  display: grid;
+  gap: 12px;
+}
+.loam-install-card h2 { font-size: 1.1rem; line-height: 1.25; font-weight: 750; }
+.loam-install-card p, .loam-install-card li {
+  font-size: .94rem;
+  line-height: 1.5;
+}
+.loam-install-card p { color: var(--on-surface-variant); }
+.loam-install-card ol {
+  display: grid;
+  gap: 10px;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+.loam-install-card li { padding-inline-start: .2rem; }
+.loam-install-card li::marker { color: var(--studio-ink); font-weight: 700; }
+.loam-install-card > button { justify-self: start; }

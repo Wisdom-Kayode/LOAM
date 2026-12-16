@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { isAppleMobile, isInstalledApp } from '../lib/displayMode'
+import './InstallLoam.css'
 
 type InstallEvent = Event & {
   prompt(): Promise<void>
@@ -67,19 +68,18 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
       dismiss()
     } catch { setError(true); update() }
   }
-  return <section className="loam-tile rhythm-card" aria-label="Install LOAM">
+  return <section className="loam-tile loam-install-card" aria-label="Install LOAM">
     <div className="flex items-center gap-3">
       <img width="48" height="48" className="rounded-xl" src={import.meta.env.BASE_URL + 'logos/loam-192.png'} alt="" />
-      <h2>Take LOAM with you</h2>
+      <h2>Add LOAM to your Home Screen</h2>
     </div>
-    <p>Add LOAM to your home screen for quicker access whenever inspiration strikes.</p>
     {kind === 'ios' ? <>
-      <ol className="list-decimal pl-5">
-        <li>Tap <strong>Share</strong> in Safari.</li>
+      <ol>
+        <li>Open this page in Safari and tap <strong>Share</strong>.</li>
         <li>Choose <strong>Add to Home Screen</strong>.</li>
         <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
       </ol>
-      <p>Add LOAM while signed in to carry your account into the new Home Screen app. If it asks you to sign in, use the same account to load your synced work.</p>
+      <p>Add LOAM while signed in. If the new app asks you to sign in, use the same account to load your synced work.</p>
     </> : instructions && kind !== 'native' ? <p role="status">{kind === 'mac' ? 'In Safari on macOS Sonoma or later, choose File → Add to Dock, then Add.'
       : 'In Firefox, open the browser menu and choose Install or Add to Home screen. Confirm in the browser.'}</p>
       : <button className="loam-primary-button" type="button" onClick={install}>{kind === 'native' ? 'Install LOAM' : 'How to install LOAM'}</button>}

@@ -2,6 +2,8 @@ import { Icon } from '../components/Icon'
 import { useState } from 'react'
 import type { Idea, Status } from '../types'
 import { SwipeableCard } from '../components/SwipeableCard'
+import { RecordingPlayer } from '../components/RecordingPlayer'
+import './IdeasScreen.css'
 
 const stages: { id: Status; label: string }[] = [
   { id: 'seed', label: 'Ideas' },
@@ -55,17 +57,27 @@ export function IdeasScreen({
         <p className="loam-muted mt-1">{query ? 'Try another phrase or select All ideas.' : ideas.length ? 'Open an idea to move it to this stage.' : 'Save a title, a few notes, or a recording.'}</p>
         <button type="button" className="loam-inverse-button" onClick={query ? () => { setQuery(''); setStage('all') } : onNewSeed}>{query ? 'Clear search' : 'Capture an idea'}</button>
       </section> : <section className="loam-idea-grid" aria-label={stage === 'all' ? 'All ideas' : stages.find(({ id }) => id === stage)?.label}>
-        {visible.map((idea) => (
+        {visible.map((idea) => {
+          const note = idea.note?.trim()
+          const title = idea.title?.trim() || (idea.audioRecording ? 'Untitled voice note' : 'Untitled idea')
+          let preview = note ?? ''
+          if (note?.toLocaleLowerCase().startsWith(title.toLocaleLowerCase())) {
+            const remainder = note.slice(title.length)
+            if (!remainder || /^\s/.test(remainder) || title.length >= 40) {
+              preview = (remainder && !/^\s/.test(remainder) ? remainder.replace(/^\S+/, '') : remainder).trim()
+            }
+          }
+          return (
           <SwipeableCard key={idea.id} onSwipeLeft={() => onSwipeDelete(idea.id)} onSwipeRight={() => onSwipePrioritize(idea.id)}
             leftLabel="Trash" rightLabel={idea.isPinned ? 'Unpin' : 'Pin'}>
             <article className="loam-tile loam-idea-card">
-              <button type="button" className="text-left min-w-0" onClick={() => onSelectIdea(idea)}>
-                <h2 className="text-title-md">{idea.title}</h2>
-                <p className="loam-muted">{idea.nextStep && `Next: ${idea.nextStep}`}</p>
-                {idea.note && <p className="loam-muted line-clamp-2 mt-1">{idea.note}</p>}
+              <button type="button" className="loam-idea-summary" onClick={() => onSelectIdea(idea)}>
+                <h2>{title}</h2>
+                {preview && <p className="loam-idea-preview">{preview}</p>}
+                {idea.nextStep && <p className="loam-idea-next"><span>Next</span> {idea.nextStep}</p>}
               </button>
-              {idea.audioRecording && <audio controls src={idea.audioRecording.dataUrl} className="w-full" aria-label="Idea recording" />}
-              <footer className="flex justify-end gap-2">
+              {idea.audioRecording && <RecordingPlayer key={idea.audioRecording.recordedAt} recording={idea.audioRecording} />}
+              <footer className="loam-idea-actions">
                 <button type="button" className="loam-icon-button" aria-label={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
                   aria-pressed={Boolean(idea.isPinned)} onClick={() => onSwipePrioritize(idea.id)}>
                   <Icon name="push_pin" />
@@ -76,7 +88,7 @@ export function IdeasScreen({
               </footer>
             </article>
           </SwipeableCard>
-        ))}
+        )})}
       </section>}
     </>
   )

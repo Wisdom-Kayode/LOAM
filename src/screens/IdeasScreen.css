@@ -1,0 +1,43 @@
+.loam-idea-grid .loam-idea-card {
+  gap: 10px;
+  padding: 14px;
+}
+.loam-idea-summary {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  text-align: start;
+  min-width: 0;
+  min-height: 44px;
+}
+.loam-stage-filter button {
+  flex-grow: 0;
+}
+.loam-idea-summary h2 {
+  font-size: clamp(1rem, 4vw, 1.13rem);
+  line-height: 1.26;
+  font-weight: 750;
+  letter-spacing: -.015em;
+}
+.loam-idea-preview, .loam-idea-next {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+}
+.loam-idea-next span {
+  color: var(--studio-ink);
+  margin-inline-end: .3em;
+  font-weight: 750;
+}
+.loam-idea-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  border-top: 1px solid var(--loam-line);
+  padding-top: 4px;
+}

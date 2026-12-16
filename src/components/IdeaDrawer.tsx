@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { Modal } from './Modal'
 import { requestAi } from '../lib/ai'
 import './IdeaDrawer.css'
+import { RecordingPlayer } from './RecordingPlayer'
 import { useEffect,useRef,useState } from 'react'
 import type {
 Idea,
@@ -373,7 +374,7 @@ export function IdeaDrawer({
                     Remove
                   </button>
                 </div>
-                <audio controls src={draft.audioRecording.dataUrl} className="w-full h-8" />
+                <RecordingPlayer key={draft.audioRecording.recordedAt} recording={draft.audioRecording} />
               </div>
             )}
           </div>

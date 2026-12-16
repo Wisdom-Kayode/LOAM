@@ -1,0 +1,31 @@
+.loam-recording-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--loam-line);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--studio-highlight) 17%, var(--surface));
+}
+.loam-recording-player audio { display: none; }
+.loam-recording-player .loam-recording-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: white;
+  background: var(--studio-accent);
+}
+.loam-recording-track { display: grid; gap: 0; }
+.loam-recording-name { font-size: .78rem; font-weight: 700; }
+.loam-recording-player input[type="range"] {
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--studio-ink);
+}
+.loam-recording-time { font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--on-surface-variant); }
+.loam-recording-error { grid-column: 1 / -1; font-size: .85rem; }
