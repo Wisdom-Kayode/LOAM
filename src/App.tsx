@@ -2,6 +2,7 @@ import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
 import { StudioTour } from './components/StudioTour'
+import { canRestoreHomeScreenSession, clearHomeScreenSession, prepareHomeScreenSession, restoreHomeScreenSession } from './lib/homeScreenSession'
 import { loadScreen, retryableLazy } from './lib/loadScreen'
 import { Modal } from './components/Modal'
 import { AssistantAvatar } from './components/AssistantAvatar'
@@ -68,6 +69,7 @@ export default function App() {
   useEffect(() => {
     let restored = false
     let active = true
+    const tryHomeScreen = canRestoreHomeScreenSession() && !entryPreview
     function fail(error?: unknown) {
       if (!active || restored) return
       clearTimeout(timeout)
@@ -87,6 +89,7 @@ export default function App() {
     }
     const subscription = supabase?.auth.onAuthStateChange((event, next) => {
       if (!active) return
+      if (tryHomeScreen && !restored && !next && event === 'INITIAL_SESSION') return
       if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_OUT') setRecovering(event === 'PASSWORD_RECOVERY')
       if (event === 'SIGNED_IN' && next) {
         setEntryPreview(false)
@@ -94,14 +97,28 @@ export default function App() {
       }
       finish(next)
     }).data.subscription
-    if (supabase) void supabase.auth.getSession().then(({ data, error }) => {
+    if (supabase) void supabase.auth.getSession().then(async ({ data, error }) => {
       if (restored) return
       if (error) fail(error)
-      else finish(data.session)
+      else {
+        const next = data.session ?? (tryHomeScreen ? await restoreHomeScreenSession() : null)
+        if (!restored) finish(next)
+      }
     }).catch(fail)
     else finish(null)
     return () => { active = false; clearTimeout(timeout); subscription?.unsubscribe() }
   }, [])
+
+  useEffect(() => {
+    if (!session || recovering) return
+    const prepare = () => { void prepareHomeScreenSession(session) }
+    prepare()
+    window.addEventListener('focus', prepare)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) prepare()
+    }, 5 * 60000)
+    return () => { window.removeEventListener('focus', prepare); window.clearInterval(timer) }
+  }, [session, recovering])
 
   useEffect(() => {
     if ((session || local) && !entryPreview) return
@@ -129,6 +146,7 @@ export default function App() {
         if (!client) return false
         const { error } = await client.functions.invoke('delete-account', { method: 'DELETE' })
         if (error) return false
+        await clearHomeScreenSession()
         for (const key of Object.keys(localStorage)) if (key.startsWith(prefix + ':')) localStorage.removeItem(key)
         setLocal(false)
         localStorage.removeItem(STORAGE_PREFIX + ':local-open')
@@ -138,6 +156,7 @@ export default function App() {
       } : undefined}
       onExit={async () => {
         if (session) {
+          await clearHomeScreenSession()
           const result = await supabase?.auth.signOut({ scope: 'local' })
           if (result?.error) return false
         }

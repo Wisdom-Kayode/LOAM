@@ -79,7 +79,7 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
         <li>Choose <strong>Add to Home Screen</strong>.</li>
         <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
       </ol>
-      <p>When you first open LOAM from your Home Screen, sign in with the same account to load your synced work.</p>
+      <p>Add LOAM while signed in to carry your account into the new Home Screen app. If it asks you to sign in, use the same account to load your synced work.</p>
     </> : instructions && kind !== 'native' ? <p role="status">{kind === 'mac' ? 'In Safari on macOS Sonoma or later, choose File → Add to Dock, then Add.'
       : 'In Firefox, open the browser menu and choose Install or Add to Home screen. Confirm in the browser.'}</p>
       : <button className="loam-primary-button" type="button" onClick={install}>{kind === 'native' ? 'Install LOAM' : 'How to install LOAM'}</button>}
