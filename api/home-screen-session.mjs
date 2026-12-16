@@ -14,8 +14,14 @@ export default async function handler(request, response) {
     const upstream = await fetch(endpoint, {
       method: request.method, headers, redirect: 'error', signal: AbortSignal.timeout(7000),
     })
-    const setCookie = upstream.headers.get('set-cookie')
-    if (setCookie) response.setHeader('set-cookie', setCookie)
+    // Emit a host-only cookie at LOAM's origin. The upstream gateway can add its own Domain.
+    const issued = upstream.headers.getSetCookie().map(value =>
+      value.match(/^__Host-loam-home-screen=([a-f0-9]{64}|);/),
+    ).find(Boolean)
+    if (issued) {
+      const value = issued[1]
+      response.setHeader('set-cookie', `__Host-loam-home-screen=${value}; Path=/; Max-Age=${value ? 900 : 0}; Secure; HttpOnly; SameSite=Strict`)
+    }
     const contentType = upstream.headers.get('content-type')
     if (contentType) response.setHeader('content-type', contentType)
     response.status(upstream.status).end(await upstream.text())
