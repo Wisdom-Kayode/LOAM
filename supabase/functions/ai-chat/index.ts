@@ -22,7 +22,8 @@ Deno.serve(async (request) => {
     return new Response(JSON.stringify({ ...body, request_id: requestId }), { status, headers })
   }
   if (origin !== null) {
-    if (origin === 'null' || !env('ALLOWED_ORIGINS').split(',').some((value) => value.trim() === origin)) {
+    const allowed = Deno.env.get('ALLOWED_ORIGINS') ?? 'https://loam-pearl.vercel.app'
+    if (origin === 'null' || !allowed.split(',').some((value) => value.trim() === origin)) {
       return reply(403, { message: 'Origin denied.' })
     }
     headers.set('access-control-allow-origin', origin)

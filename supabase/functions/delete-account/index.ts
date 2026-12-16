@@ -4,13 +4,12 @@ Deno.serve(async (request) => {
   const origin = request.headers.get('origin')
   const headers = new Headers({
     'cache-control': 'no-store',
-    'content-type': 'application/json',
     'x-content-type-options': 'nosniff',
     vary: 'Origin',
   })
   const reply = (status: number) => new Response(null, { status, headers })
   if (origin !== null) {
-    const allowed = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((value) => value.trim())
+    const allowed = (Deno.env.get('ALLOWED_ORIGINS') ?? 'https://loam-pearl.vercel.app').split(',').map((value) => value.trim())
     if (origin === 'null' || !allowed.includes(origin)) return reply(403)
     headers.set('access-control-allow-origin', origin)
     headers.set('access-control-allow-headers', 'authorization, apikey, content-type, x-client-info')
