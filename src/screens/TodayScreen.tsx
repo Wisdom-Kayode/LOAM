@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { PublishingProgress } from '../components/PublishingProgress'
+import { Mic, Pencil, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 
 import type { Idea, Profile, Status } from '../types'
@@ -11,7 +13,7 @@ import { getEventUrgency, getUrgencyBadge, localDate, publishingRhythm } from '.
 
 export function TodayScreen({
 
-  profile, ideas, onCapture, onSelectIdea, onOpenClaude, onOpenRhythm, onOpenIdeas, onToggleIdeaStatus,
+  profile, ideas, onCapture, onImport, onSelectIdea, onOpenRhythm, onOpenIdeas, onToggleIdeaStatus,
 
 }: {
 
@@ -19,11 +21,12 @@ export function TodayScreen({
 
   ideas: Idea[]
 
-  onCapture: () => void
+  onCapture: (voice?: boolean) => void
+  onImport: (idea: Partial<Idea>) => void
 
   onSelectIdea: (idea: Idea) => void
 
-  onOpenClaude: () => void
+
 
   onOpenRhythm: () => void
 
@@ -36,6 +39,8 @@ export function TodayScreen({
 }) {
 
   const [shortSession, setShortSession] = useState(false)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const [fileError, setFileError] = useState('')
   const today = localDate()
 
   const next = ideas.find((idea) => idea.status !== 'posted' && Boolean(idea.nextStep))
@@ -45,8 +50,9 @@ export function TodayScreen({
 
     ?? ideas.find((idea) => idea.status !== 'posted')
 
-  const rhythm = publishingRhythm(ideas, profile.weeklyGoal, profile.frozenWeeks)
+  const rhythm = publishingRhythm(ideas, profile)
 
+  const percent = Math.min(100, Math.round(100 * rhythm.thisWeek / profile.weeklyGoal))
   const upcoming = ideas
 
     .map((idea) => ({ idea, urgency: getEventUrgency(idea) }))
@@ -86,44 +92,35 @@ export function TodayScreen({
 
 
       <section className="loam-tile loam-today-feature">
-
-        <p className="loam-focus-label">{!next ? 'Start something new' : next.scheduledFor === today ? 'On your schedule today' : next.isPinned ? 'Pinned idea' : next.status === 'scripted' ? 'Ready to film' : 'Continue developing'}</p>
-
-        <button type="button" className="loam-text-button" aria-pressed={shortSession} onClick={() => setShortSession(!shortSession)}>I have five minutes</button>
-        <h2>{next?.title || 'What are you working on?'}</h2>
-
-        {next && <p className="loam-resume">Next: {shortSession ? (!next.hook ? 'Try writing one opening sentence.' : 'Add one concrete example to your notes.') : next.nextStep || (next.status === 'scripted' ? 'Review your script and prepare your first take.' : 'Choose the one thing you want your audience to remember.')}</p>}
-        {next?.note ? <p className="line-clamp-3">{next.note}</p> : !next && <p>Save an idea, a hook, or a voice note to start your next post.</p>}
-
-        <div className="flex flex-wrap gap-2">
-
-          <button type="button" className="loam-inverse-button" onClick={next ? () => onSelectIdea(next) : onCapture}>
-
-            <Icon name={next ? 'edit_note' : 'add'} />
-
-            {next ? 'Continue this idea' : 'Capture idea'}
-
-          </button>
-
-          {next && <>
-
-            <button type="button" className="loam-feature-button" onClick={onCapture}>New idea</button>
-
-            {(next.status === 'scripted' || next.status === 'posted') && <button type="button" className="loam-feature-button"
-
-              onClick={() => onToggleIdeaStatus(next.id, next.status === 'posted' ? 'scripted' : 'posted')}>
-
-              {next.status === 'posted' ? 'Undo posted' : 'Mark as posted'}
-
-            </button>}
-
-          </>}
-
-        </div>
-
+        <button type="button" className="resume-action" onClick={() => next ? onSelectIdea(next) : onCapture()}>
+          <span className="loam-focus-label">{next ? 'Continue writing' : 'Start something new'}</span>
+          <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
+          <Icon name="arrow_forward" />
+        </button>
+        {next && <div className="resume-options">
+          <button type="button" aria-pressed={shortSession} onClick={() => setShortSession(!shortSession)}>I have five minutes</button>
+          {next.status === 'scripted' && <button type="button" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as posted</button>}
+        </div>}
+        {next && (shortSession || next.nextStep) && <p className="loam-resume">Next: {shortSession ? (!next.hook ? 'Try writing one opening sentence.' : 'Add one concrete example to your notes.') : next.nextStep}</p>}
       </section>
-
-
+      <section className="quick-actions" aria-label="Capture options">
+        <button type="button" aria-label="Capture a new idea" data-tour="capture" onClick={() => onCapture()}><Pencil />New idea</button>
+        <button type="button" onClick={() => onCapture(true)}><Mic />Record</button>
+        <button type="button" onClick={() => filePicker.current?.click()}><Upload />Import</button>
+        <input hidden ref={filePicker} type="file" accept=".txt,.md" aria-label="Import text or Markdown" onChange={async event => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (!file) return
+          setFileError('')
+          try {
+            if (!/\.(txt|md)$/i.test(file.name) || file.size > 100000) throw new Error()
+            const note = await file.text()
+            if (!note.trim() || note.includes('\0')) throw new Error()
+            onImport({ title: file.name.replace(/\.[^.]+$/, '').slice(0,200), note })
+          } catch { setFileError('Choose a nonempty .txt or .md file up to 100 KB.') }
+        }} />
+      </section>
+      {fileError && <p role="alert">{fileError}</p>}
 
       {ideas.filter((idea) => !idea.isDeleted && idea.status !== 'posted' && idea.reminderAt && new Date(idea.reminderAt).getTime() <= Date.now()).map((idea) => <button key={idea.id} type="button" className="loam-tile text-left" onClick={() => onSelectIdea(idea)}><strong>Ready to return to {idea.title}?</strong><p>{idea.nextStep || 'Choose one small step to move this forward.'}</p></button>)}
 
@@ -149,11 +146,14 @@ export function TodayScreen({
 
       <section className="loam-bento" aria-label="Studio activity">
 
-        {profile.showStreak !== false && <button type="button" className="loam-tile loam-metric" onClick={onOpenRhythm}>
+        {profile.showStreak !== false && <button type="button" className="loam-tile loam-metric rhythm-summary" onClick={onOpenRhythm}>
 
-          <span>Publishing streak <Icon name="local_fire_department" className="loam-fire" /></span>
+          <span>Publishing Rhythm</span>
 
-          <div><strong>{rhythm.streak}</strong><p>{rhythm.streak === 1 ? 'week' : 'weeks'} in a row</p></div>
+          <div><strong>{rhythm.thisWeek} of {profile.weeklyGoal} posts</strong><p>This week</p></div>
+          <span className="week-ring" aria-hidden="true" style={{backgroundImage:'conic-gradient(var(--loam-feature) '+percent+'%,var(--loam-line) 0)'}}><b>{percent}%</b></span>
+          <PublishingProgress count={rhythm.thisWeek} goal={profile.weeklyGoal} label="Weekly publishing progress" />
+          {profile.morningNudge && <small>{rhythm.streak} {rhythm.streak === 1 ? 'week' : 'weeks'} in a row</small>}
 
         </button>}
 
@@ -169,16 +169,6 @@ export function TodayScreen({
 
 
 
-      {profile.morningNudge && <section className="loam-tile grid gap-2">
-
-        <div className="loam-screen-header"><h2 className="text-title-md">Weekly goal</h2><span>{rhythm.thisWeek} of {profile.weeklyGoal} posted</span></div>
-
-        <progress className="loam-progress" aria-label="Weekly publishing goal" max={profile.weeklyGoal} value={Math.min(rhythm.thisWeek, profile.weeklyGoal)} />
-
-      </section>}
-
-
-
       {resurfaced && <button type="button" className="loam-tile loam-screen-header text-left" onClick={() => onSelectIdea(resurfaced)}>
 
         <span><span className="loam-muted">Revisit an idea</span><br /><strong>{resurfaced.title}</strong></span>
@@ -189,7 +179,7 @@ export function TodayScreen({
 
 
 
-      {next && <button type="button" className="loam-inverse-button self-start" onClick={onOpenClaude}>Open AI helper</button>}
+
 
     </>
 

@@ -1,4 +1,4 @@
-import type { EventUrgency, Idea } from '../types'
+import type { EventUrgency, Idea, Profile } from '../types'
 
 export function localDate(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
@@ -10,24 +10,46 @@ export function weekStart(date = new Date()) {
   return start
 }
 
-export function publishingRhythm(ideas: Idea[], goal: number, frozenWeeks: string[] = []) {
-  const weeks = new Map<string, number>()
+export function publishingRhythm(ideas: Idea[], profile: Pick<Profile, 'weeklyGoal' | 'goalHistory'>, now = new Date()) {
+  const today = localDate(now)
+  const monday = weekStart(now)
+  const current = localDate(monday)
+  const goals = { ...profile.goalHistory, [current]: profile.weeklyGoal }
+  const changes = Object.keys(goals).filter(key => key <= current && Number.isInteger(goals[key]) && goals[key] > 0).sort().reverse()
+  const counts = new Map<string, number>()
+  const daily = new Map<string, number>()
   for (const idea of ideas) {
-    if (idea.status !== 'posted') continue
-    const date = idea.postedAt || idea.scheduledFor || idea.createdAt
-    if (date > localDate()) continue
-    const week = localDate(weekStart(new Date(date + 'T12:00:00')))
-    weeks.set(week, (weeks.get(week) ?? 0) + 1)
+    const day = idea.postedAt
+    if (idea.isDeleted || idea.status !== 'posted' || !day || day > today) continue
+    const date = new Date(day + 'T12:00:00')
+    if (localDate(date) !== day) continue
+    const week = localDate(weekStart(date))
+    counts.set(week, (counts.get(week) ?? 0) + 1)
+    daily.set(day, (daily.get(day) ?? 0) + 1)
   }
-  const cursor = weekStart()
-  const thisWeek = weeks.get(localDate(cursor)) ?? 0
-  if (thisWeek < goal) cursor.setDate(cursor.getDate() - 7)
+  const offset = (days: number) => {
+    const d = new Date(monday)
+    d.setDate(d.getDate() + days)
+    return localDate(d)
+  }
+  const weekAt = (index: number) => {
+    const start = offset(-7 * index)
+    const change = changes.find(date => date <= start)
+    const goal = change ? goals[change] : undefined
+    const posts = counts.get(start) ?? 0
+    return { start, goal, posts, met: goal !== undefined && posts >= goal }
+  }
+  const thisWeek = counts.get(current) ?? 0
   let streak = 0
-  while ((weeks.get(localDate(cursor)) ?? 0) >= goal || frozenWeeks.includes(localDate(cursor))) {
-    if ((weeks.get(localDate(cursor)) ?? 0) >= goal) streak++
-    cursor.setDate(cursor.getDate() - 7)
-  }
-  return { thisWeek, streak }
+  const first = weekAt(0).met ? 0 : 1
+  while (weekAt(first + streak).met) streak++
+  const earliest = [...counts.keys(), ...changes].sort()[0]
+  const history = []
+  for (let i = 1; i <= 12 && offset(-7 * i) >= earliest; i++) history.push(weekAt(i))
+  const days = Array.from({ length: 7 }, (_, i) => ({ date: offset(i), posts: daily.get(offset(i)) ?? 0 }))
+  const upcoming = ideas.filter(i => !i.isDeleted && i.status !== 'posted' && i.scheduledFor && i.scheduledFor >= today)
+    .sort((a,b) => (a.scheduledFor! + (a.scheduledTime ?? '')).localeCompare(b.scheduledFor! + (b.scheduledTime ?? '')))
+  return { thisWeek, streak, history, days, upcoming, today, hasPosts: counts.size > 0 }
 }
 
 export function getEventUrgency(idea: Idea, todayStr = localDate()): EventUrgency {

@@ -65,8 +65,9 @@ test('drawer supports Escape and returns focus', async ({ page }) => {
 test('compact settings work at 320px with reduced motion and both themes', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByLabel('Open navigation').click()
   await page.getByRole('button', { name: 'Open Settings' }).click()
-  await page.getByLabel('Theme', { exact: true }).selectOption('dark')
+  await page.getByRole('button',{name:'Dark',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: 'Slate accent' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
@@ -76,7 +77,7 @@ test('compact settings work at 320px with reduced motion and both themes', async
   await page.getByRole('button', { name: 'Add topic', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Remove topic Workshop stories' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.getByLabel('Theme', { exact: true }).selectOption('light')
+  await page.getByRole('button',{name:'Light',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
@@ -85,6 +86,7 @@ test('slow screen loading keeps navigation usable and reveals content', async ({
     await new Promise((resolve) => setTimeout(resolve, 1800))
     await route.continue()
   })
+  await page.getByLabel('Open navigation').click()
   await page.getByRole('button', { name: 'Open Settings' }).click()
   await expect(page.getByRole('status', { name: 'Loading your studio' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
@@ -94,6 +96,7 @@ test('slow screen loading keeps navigation usable and reveals content', async ({
 
 test('failed screen module has recovery instead of an endless skeleton', async ({ page }) => {
   await page.route('**/screens/SettingsScreen.tsx*', (route) => route.abort('failed'))
+  await page.getByLabel('Open navigation').click()
   await page.getByRole('button', { name: 'Open Settings' }).click()
   await expect(page.getByRole('heading', { name: 'This part of your studio could not open.' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('button', { name: 'Reload app', exact: true })).toBeVisible()
@@ -146,4 +149,128 @@ test('AI failure retains input and retry does not duplicate submissions', async 
   await sheet.getByRole('button', { name: 'Minimize' }).click()
   await page.getByRole('button', { name: 'Open AI helper', exact: true }).click()
   await expect(sheet.getByText('Try opening with the moment that surprised you.')).toBeVisible()
+})
+
+for (const [screen, trigger, restored] of [
+  ['Calendar', 'Calendar', 'Scheduled posts'],
+  ['Settings', 'Open Settings', 'Your profile'],
+  ['Streak', 'Rhythm', 'Weekly activity'],
+  ['Claude', 'Open AI helper', 'Go to sign in'],
+]) {
+  test(screen + ' recovers a rejected import without reload', async ({page}) => {
+    const path = '**/screens/' + screen + 'Screen.tsx*'
+    await page.route(path, route => route.abort('connectionrefused'))
+    if (trigger === 'Open Settings') await page.getByLabel('Open navigation').click()
+    await page.getByRole('button', {name:trigger, exact:true}).click()
+    await expect(page.getByText('This part of your studio could not open.')).toBeVisible({timeout:15000})
+    if (screen === 'Calendar') {
+      await page.getByRole('button',{name:'Open AI helper',exact:true}).click()
+      await expect(page.getByText('Go to sign in')).toBeVisible()
+      await page.getByRole('button',{name:'Minimize'}).click()
+    }
+    await page.unroute(path)
+    await page.getByText('Try again',{exact:true}).click()
+    await expect(page.getByText(restored,{exact:true})).toBeVisible()
+  })
+}
+
+test('calendar creates and reopens a scheduled post and tracks a posted edit',async({page})=>{
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await click('Calendar')
+  await click('Next month')
+  await click('Previous month')
+  await click('Plan a post')
+  await page.getByLabel('Post title').fill('Studio schedule test')
+  await page.locator('input[type=time]').fill('14:30')
+  await click('Schedule post')
+  await expect(page.getByText('Studio schedule test')).toBeVisible()
+  await page.reload()
+  await page.getByText('Studio schedule test').click()
+  await expect(page.locator('input[type=time]')).toHaveValue('14:30')
+  await page.getByLabel('Idea title').fill('Revised schedule')
+  await page.getByRole('dialog').getByRole('combobox').selectOption('posted')
+  await click('Save')
+  await click('Idea bank')
+  await expect(page.getByText('Revised schedule')).toBeVisible()
+  await click('Rhythm')
+  await expect(page.getByText('1 of 3 published')).toBeVisible()
+  await page.getByLabel('Weekly goal', {exact:true}).fill('1')
+  await expect(page.getByText('1 week in a row')).toBeVisible()
+})
+
+test('local profile and preferences persist through reload',async({page})=>{
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await page.getByLabel('Open navigation').click()
+  await click('Open Settings')
+  await page.getByLabel('Display name').fill('Robin')
+  await click('Save name')
+  await page.getByLabel('AI helper name').fill('Scout')
+  await page.getByLabel('Studio name').fill('Field notes')
+  await page.getByRole('button',{name:'System',exact:true}).click()
+  await page.emulateMedia({colorScheme:'dark'})
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+  for(const item of await page.getByRole('switch').all()) {
+    const before = await item.getAttribute('aria-checked')
+    await item.click()
+    await expect(item).toHaveAttribute('aria-checked',before==='true'?'false':'true')
+  }
+  for(const item of await page.locator('.loam-accent-option').all()){
+    await item.click()
+    await expect(item).toHaveAttribute('aria-pressed','true')
+  }
+  await click('Increase weekly target')
+  await page.getByLabel('Content topics').fill('Travel')
+  await click('Add topic')
+  await page.reload()
+  await expect(page.getByLabel('Display name')).toHaveValue('Robin')
+  await expect(page.getByLabel('AI helper name')).toHaveValue('Scout')
+  await expect(page.getByLabel('Studio name')).toHaveValue('Field notes')
+  await expect(page.getByLabel('Weekly posting target')).toHaveValue('4')
+  await click('Decrease weekly target')
+  await click('Remove topic Travel')
+  await expect(page.getByText('Travel',{exact:true})).toHaveCount(0)
+})
+
+test('assistant keeps context and history when Calendar is unavailable', async ({page}) => {
+  await page.route('**/src/lib/supabase.ts*', route => route.fulfill({contentType:'application/javascript',body:`
+    const session={user:{id:'isolated',email:'demo@example.invalid',user_metadata:{display_name:'Demo'}}}
+    export const supabase={
+      auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
+      functions:{invoke:async(_,options)=>({data:{text:options.body.input.includes('Assistant: First reply') && options.body.input.includes('Idea title: Workshop') ? 'Follow-up received' : 'First reply'}})}
+    }`}))
+  await page.evaluate(()=>localStorage.setItem('loam-account:isolated:ideas',JSON.stringify([{id:'workshop',title:'Workshop',status:'seed',tags:[],note:'',createdAt:'2026-12-14'}])))
+  await page.route('**/screens/CalendarScreen.tsx*',route=>route.abort())
+  await page.goto('/?isolated=1#calendar')
+  await expect(page.getByText('This part of your studio could not open.')).toBeVisible({timeout:15000})
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await click('Open AI helper')
+  await click('Work on Workshop')
+  await page.getByLabel('Message',{exact:true}).fill('Start')
+  await click('Send message')
+  await expect(page.getByText('First reply')).toBeVisible()
+  await page.getByLabel('Message',{exact:true}).fill('Keep going')
+  await click('Send message')
+  await expect(page.getByText('Follow-up received')).toBeVisible()
+  await page.reload()
+  await click('Open AI helper')
+  await expect(page.getByText('Follow-up received')).toBeVisible()
+})
+
+test('script persists and a trashed idea can be restored',async({page})=>{
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await click('Capture a new idea')
+  await page.getByLabel('Idea title').fill('Test script')
+  await page.getByText('Script',{exact:true}).first().click()
+  await page.getByRole('dialog').locator('textarea').last().fill('Scene one')
+  await click('Save')
+  await click('Idea bank')
+  await page.getByText('Test script',{exact:true}).click()
+  await page.getByText('Script',{exact:true}).first().click()
+  await expect(page.getByRole('dialog').locator('textarea').last()).toHaveValue('Scene one')
+  await page.getByText('Details',{exact:true}).click()
+  await page.getByText('Move to Trash').click()
+  await click('Open trash')
+  await click('Restore')
+  await click('Idea bank')
+  await expect(page.getByText('Test script',{exact:true})).toBeVisible()
 })

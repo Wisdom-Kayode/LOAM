@@ -49,16 +49,16 @@ export function SwipeableCard({
   return (
     <div className="swipe-item-wrapper">
       {/* Right Reveal (Delete) */}
-      <div className="swipe-action-reveal-right" aria-hidden="true">
+      {offsetX < 0 && <div className="swipe-action-reveal-right" aria-hidden="true">
         <Icon name="delete" className="text-title-md mr-1" />
         {leftLabel}
-      </div>
+      </div>}
 
       {/* Left Reveal (Prioritize/Pin) */}
-      <div className="swipe-action-reveal-left" aria-hidden="true">
+      {offsetX > 0 && <div className="swipe-action-reveal-left" aria-hidden="true">
         <Icon name="push_pin" className="text-title-md mr-1" />
         {rightLabel}
-      </div>
+      </div>}
 
       <div
         className="swipe-content"

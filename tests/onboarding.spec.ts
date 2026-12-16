@@ -82,3 +82,21 @@ test('configured authentication sends reset email and enters the workspace after
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible()
   await expect(page).not.toHaveURL(/entry=/)
 })
+
+test('Google guidance preserves the email and only offers an existing local studio',async({page})=>{
+  await page.route('**/auth/v1/settings',route=>route.fulfill({json:{external:{google:false}}}))
+  await page.goto('/?entry=login')
+  await expect(page.getByText('Resume local ideas on this browser')).toHaveCount(0)
+  await page.getByLabel('Email address',{exact:true}).fill('creator@example.invalid')
+  await page.getByText('Google sign-in is unavailable',{exact:true}).click()
+  await page.getByText('Reset my LOAM password').click()
+  await expect(page.getByLabel('Email address',{exact:true})).toHaveValue('creator@example.invalid')
+  await page.evaluate(()=>{
+    localStorage.setItem('loam-account:other:ideas','[{"id":"different"}]')
+    localStorage.setItem('seedspace-v2.1:ideas',JSON.stringify([{id:'legacy',title:'Earlier work',status:'seed',tags:[],note:'',createdAt:'2026-12-09'}]))
+  })
+  await page.goto('/?entry=login')
+  await page.getByText('Resume local ideas on this browser').click()
+  await expect(page.getByText('Earlier work',{exact:true}).first()).toBeVisible()
+  expect(await page.evaluate(()=>localStorage.getItem('loam-account:other:ideas'))).toBe('[{"id":"different"}]')
+})

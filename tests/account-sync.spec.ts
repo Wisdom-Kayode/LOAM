@@ -1,0 +1,162 @@
+import { test,expect,type Page } from '@playwright/test'
+
+// Independent browser profiles share a simulated PostgREST store. These tests
+// exercise the actual Supabase query builder, without using any user sessions.
+type Row = {owner_id:string;revision:number;payload:any}
+function accountStore(){
+  const rows=new Map<string,Row>()
+  async function connect(page:Page,id:string){
+    await page.route('**/src/lib/supabase.ts*', async route=>{
+      const source=await (await route.fetch()).text()
+      const dep=source.match(/from "([^"]*supabase_supabase-js[^"]*)"/)?.[1]
+      if(!dep)throw Error('Missing Supabase dependency')
+      await route.fulfill({contentType:'application/javascript',body:`
+        import {createClient} from "${dep}"
+        const client=createClient('https://fixture.supabase.co','test',{auth:{persistSession:false}})
+        const user={id:'${id}',email:'fixture@example.invalid',user_metadata:{full_name:'Account Tester'}}
+        export const supabase={from:client.from.bind(client),auth:{
+          getSession:async()=>({data:{session:{user}}}),
+          onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}`})
+    })
+    await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**',async route=>{
+      const request=route.request(),url=new URL(request.url())
+      const current=rows.get(id)
+      const method=request.method()
+      if(method!=='POST')expect(url.searchParams.get('owner_id')).toBe('eq.'+id)
+      if(method==='GET')return route.fulfill({json:current?[current]:[]})
+      const data=request.postDataJSON()
+      if(method==='POST'){
+        expect(data.owner_id).toBe(id)
+        if(current)return route.fulfill({status:409,json:{code:'23505'}})
+      }else{
+        expect(method).toBe('PATCH')
+        if(url.searchParams.get('revision')!=='eq.'+current?.revision)return route.fulfill({json:[]})
+      }
+      const revision=data.revision??1
+      rows.set(id,{owner_id:id,payload:data.payload,revision})
+      return route.fulfill({json:[{revision}]})
+    })
+  }
+  return {rows,connect}
+}
+const click=(page:Page,name:string)=>page.getByRole('button',{name,exact:true}).click()
+const synced=(page:Page)=>expect(page.getByText('Synced to account')).toBeVisible({timeout:15000})
+async function create(page:Page,title:string){
+  await click(page,'Capture a new idea')
+  await page.getByLabel('Idea title').fill(title,{timeout:10000})
+  await click(page,'Save')
+  await expect(page.getByText(title,{exact:true}).first()).toBeVisible()
+}
+
+test('two devices restore account data, protect offline edits and isolate owners',async({page,browser,baseURL})=>{
+  test.setTimeout(90000)
+  const {rows,connect}=accountStore()
+  const second=await browser.newPage({baseURL})
+  const third=await browser.newPage({baseURL})
+  try{
+    await connect(page,'owner')
+    await page.goto('/')
+    await synced(page)
+    await create(page,'Cross device notes')
+    await synced(page)
+    await click(page,'Open navigation')
+    await click(page,'Open Settings')
+    await click(page,'Dark')
+    await synced(page)
+    await connect(second,'owner')
+    await second.goto('/')
+    await synced(second)
+    await expect(second.getByText('Cross device notes',{exact:true})).toBeVisible()
+    await expect(second.locator('html')).toHaveAttribute('data-theme','dark')
+    // Vite dev has no production precache worker. Load the editor chunk before going offline.
+    await click(second,'Capture a new idea')
+    await second.getByLabel('Idea title').waitFor()
+    await second.keyboard.press('Escape')
+    await second.context().setOffline(true)
+    await click(second,'Idea bank')
+    await create(second,'Offline addition')
+    await expect(second.getByText('Offline. Sync will retry when connected.')).toBeVisible()
+    await second.context().setOffline(false)
+    await expect.poll(()=>rows.get('owner')?.payload.ideas.length,{timeout:15000}).toBe(2)
+    await page.reload()
+    await synced(page)
+    await click(page,'Idea bank')
+    await expect(page.getByText('Offline addition',{exact:true})).toBeVisible()
+    await connect(third,'other')
+    await third.goto('/')
+    await synced(third)
+    expect(rows.get('other')?.payload.ideas).toEqual([])
+    await second.context().setOffline(true)
+    await create(second,'Unsynced change')
+    await create(page,'Newer cloud version')
+    await synced(page)
+    await second.context().setOffline(false)
+    await expect(second.getByText(/Sync is paused/)).toBeVisible({timeout:15000})
+    expect(rows.get('owner')?.payload.ideas[0].title).toBe('Newer cloud version')
+    await expect(second.getByText('Unsynced change',{exact:true})).toBeVisible()
+  }finally{await second.close();await third.close()}
+})
+
+test('local work stays private until explicitly copied and retains embedded audio',async({page})=>{
+  const {rows,connect}=accountStore()
+  await connect(page,'owner')
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:ideas',JSON.stringify([{
+    id:'local',title:'Local recording',status:'seed',tags:[],note:'Test',createdAt:'2026-12-15',
+    scheduledFor:'2026-12-18',audioRecording:{dataUrl:'data:audio/webm;base64,AAAA',duration:1}
+  }])))
+  await page.goto('/')
+  await synced(page)
+  expect(rows.get('owner')?.payload.ideas).toEqual([])
+  await click(page,'Copy local work into my account')
+  await click(page,'Copy to account')
+  await expect.poll(()=>rows.get('owner')?.payload.ideas[0]?.audioRecording?.dataUrl).toContain('data:audio/')
+  expect(rows.get('owner')?.payload.ideas[0].scheduledFor).toBe('2026-12-18')
+  expect(await page.evaluate(()=>localStorage.getItem('loam-v1:ideas'))).toContain('Local recording')
+})
+
+for(const entry of ['signup','login'])test('Google '+entry+' starts OAuth only when enabled',async({page})=>{
+  await page.route('**/auth/v1/settings',r=>r.fulfill({json:{external:{google:true}}}))
+  await page.route('**/auth/v1/authorize**',r=>r.fulfill({contentType:'text/html',body:'OAuth handoff'}))
+  await page.goto('/?entry='+entry)
+  await click(page,'Continue with Google')
+  await expect(page.getByText('OAuth handoff')).toBeVisible()
+  const url=new URL(page.url())
+  expect(url.searchParams.get('provider')).toBe('google')
+  expect(url.searchParams.get('redirect_to')).toBe(new URL('/',test.info().project.use.baseURL).href)
+})
+
+
+test('copy into a populated account keeps existing work and restores both sets on a clean browser',async({page,browser,baseURL})=>{
+  test.setTimeout(65000)
+  const {rows,connect}=accountStore()
+  const idea={id:'original',title:'Earlier note',status:'seed',tags:[],note:'Keep me',createdAt:'2026-12-15'}
+  const chat={id:'original-chat',title:'Earlier session',messages:[],createdAt:'2026-12-15',updatedAt:'2026-12-15'}
+  const audio={dataUrl:'data:audio/webm;base64,AAAA',duration:1,recordedAt:'2026-12-15'}
+  rows.set('owner',{owner_id:'owner',revision:3,payload:{version:1,profile:{name:'Account Tester',weeklyGoal:3},ideas:[idea],chat_sessions:[chat],drafts:{}}})
+  await connect(page,'owner')
+  await page.addInitScript(({idea,chat,audio})=>{
+    localStorage.setItem('loam-v1:ideas',JSON.stringify([idea,...['First recording','Second recording'].map(title=>({...idea,id:title,title,audioRecording:audio}))]))
+    localStorage.setItem('loam-v1:chat_sessions',JSON.stringify([chat,{...chat,id:'copied',title:'New session'}]))
+  },{idea,chat,audio})
+  await page.goto('/')
+  await synced(page)
+  await click(page,'Copy local work into my account')
+  await click(page,'Copy to account')
+  await expect.poll(()=>rows.get('owner')?.payload.ideas.length).toBe(3)
+  const data=rows.get('owner')!.payload
+  expect(data.ideas).toContainEqual(idea)
+  expect(data.chat_sessions).toContainEqual(chat)
+  expect(data.chat_sessions).toHaveLength(2)
+  const fresh=await browser.newPage({baseURL})
+  try{
+    await connect(fresh,'owner')
+    await fresh.goto('/#ideas')
+    await synced(fresh)
+    for(const title of ['Earlier note','First recording','Second recording'])await expect(fresh.getByText(title,{exact:true})).toBeVisible()
+    await expect(fresh.getByLabel('Idea recording')).toHaveCount(2)
+    await click(fresh,'Open AI helper')
+    await click(fresh,'Sessions')
+    await expect(fresh.getByText('Earlier session',{exact:true})).toBeVisible()
+    await expect(fresh.getByText('New session',{exact:true})).toBeVisible()
+  }finally{await fresh.close()}
+})

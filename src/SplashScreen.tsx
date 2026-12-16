@@ -1,8 +1,16 @@
-import { LoamLogo } from './components/LoamLogo'
-export function SplashScreen({ dark }: { dark: boolean }) {
-  return <main className="loam-launch" role="status" aria-label="Opening Loam">
-    <div className="loam-launch-mark"><LoamLogo dark={dark} mark className="loam-launch-symbol" /></div>
-    <LoamLogo dark={dark} className="loam-launch-wordmark" />
-    <p className="loam-muted">Opening your studio...</p>
-  </main>
+// Keep the static logo mounted across the transition from HTML to React.
+// Never delay the first usable render or remount the splash on navigation.
+export function finishLaunch() {
+  const splash = document.getElementById('boot-splash')
+  if (!splash || splash.hasAttribute('data-ready')) return
+  splash.dataset.ready = 'true'
+  splash.setAttribute('aria-hidden', 'true')
+  splash.inert = true
+  window.dispatchEvent(new Event('loam-ready'))
+  const remove = () => splash.remove()
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) remove()
+  else {
+    splash.addEventListener('transitionend', remove, { once: true })
+    setTimeout(remove, 250)
+  }
 }

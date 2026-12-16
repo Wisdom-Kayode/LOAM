@@ -1,6 +1,6 @@
 # Loam
 
-Loam is an offline-first creator studio for capturing ideas, developing scripts, scheduling posts, and tracking a publishing rhythm. Ideas, settings, recordings, and AI conversations are stored in the current browser. Local and signed-in workspaces use separate storage. Signed-in users can use the Claude-powered AI helper when the backend is configured.
+Loam is an offline-first creator studio for capturing ideas, developing scripts, scheduling posts, and tracking a publishing rhythm. Local studios stay in their browser. Signed-in studios cache work by account ID and sync with the owner-protected Supabase loam_workspaces table. Copy existing local ideas and conversations explicitly after sign-in. Signed-in users can use the Claude-powered AI helper when the backend is configured.
 
 ## Local preview
 
@@ -57,4 +57,4 @@ The hosted project has email/password auth and email confirmation enabled. The r
 
 Supabase's default local Site URL is localhost:3000, so the same app is also served there during development for confirmation/recovery links. In the hosted Dashboard, set Site URL and allowed redirects to the real production origin and explicitly allow localhost:5173 for development. Local `supabase/config.toml` does not update hosted settings automatically. The current connector does not expose Auth configuration changes.
 
-Google OAuth is disabled in the hosted project. Configure its Google client ID/secret and authorized callback in the Dashboard, then set `VITE_GOOGLE_AUTH_ENABLED=true`. Production confirmation/recovery delivery requires an appropriate SMTP provider; the default Supabase sender has recipient/rate restrictions. Email request acceptance alone does not verify inbox delivery.
+Configure Google OAuth in the Supabase Dashboard. The login and signup screens discover the enabled provider from the public auth settings. Keep the client secret exclusively in the provider configuration. Production confirmation/recovery delivery requires an appropriate SMTP provider; the default Supabase sender has recipient/rate restrictions. Email request acceptance alone does not verify inbox delivery.

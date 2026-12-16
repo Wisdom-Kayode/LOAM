@@ -1,13 +1,14 @@
 import { Eye, EyeOff, Mail, LockKeyhole, UserRound } from 'lucide-react'
 import { AssistantAvatar } from './components/AssistantAvatar'
 import { Icon } from './components/Icon'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { LoamLogo } from './components/LoamLogo'
 import { Turnstile } from './components/Turnstile'
 import { contactEmail, turnstileSiteKey } from './lib/publicConfig'
 import { supabase } from './lib/supabase'
 
-export function StudioEntry({ dark, onToggleTheme, onOverview }: {
+export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: {
+  onResumeLocal?: () => void
   dark: boolean
   onToggleTheme: () => void
   onOverview: () => void
@@ -16,6 +17,31 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
   const [welcome, setWelcome] = useState(() => { try { const entry = new URLSearchParams(window.location.search).get('entry'); return entry ? entry === 'welcome' : localStorage.getItem('loam-welcomed') !== 'true' } catch { return true } })
   const [showPassword, setShowPassword] = useState(false)
   const [emailValue, setEmailValue] = useState('')
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+  useEffect(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL
+    const apikey = import.meta.env.VITE_SUPABASE_ANON_KEY
+    if (!supabase || !url || !apikey || welcome) return
+    let active = true
+    const check = async () => {
+      try {
+        const response = await fetch(url.replace(/\/$/, '') + '/auth/v1/settings', {
+          headers: {apikey}, signal: AbortSignal.timeout(6000), cache: 'no-store',
+        })
+        if (!response.ok) return
+        const settings = await response.json()
+        if (active) setGoogleEnabled(settings.external?.google === true)
+      } catch { /* Email login remains available when discovery is offline. */ }
+    }
+    void check()
+    window.addEventListener('online', check)
+    window.addEventListener('focus', check)
+    return () => {
+      active = false
+      window.removeEventListener('online', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [welcome])
   const create = mode === 'create'
   const reset = mode === 'reset'
   const [pending, setPending] = useState(false)
@@ -33,7 +59,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
     try { localStorage.setItem('loam-welcomed', 'true') } catch { /* onboarding remains usable */ }
   }
   const googleSignIn = async () => {
-    if (pending) return
+    if (pending || !googleEnabled) return
     if (!supabase) { setMessage('Google sign-in is unavailable because account access has not been configured. Please try again after setup.'); return }
     setPending(true); setMessage(''); setMessageSuccess(false)
     try {
@@ -86,6 +112,11 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
               } else if (create) {
                 const { data, error } = await supabase.auth.signUp({ email, password, options: { captchaToken: captchaToken || undefined, data: { display_name: displayName } } })
                 if (error) throw error
+                if (data.user?.id && data.user.identities?.length !== 0) {
+                  const key = 'loam-account:' + data.user.id + ':tour'
+                  try { if (!localStorage.getItem(key)) localStorage.setItem(key, 'pending') } catch { /* session event below */ }
+                  window.dispatchEvent(new CustomEvent('loam-registration', { detail: data.user.id }))
+                }
                 if (!data.session) { setMessageSuccess(true); setMessage('Check your email for a confirmation link.') }
               } else {
                 const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } })
@@ -109,8 +140,17 @@ export function StudioEntry({ dark, onToggleTheme, onOverview }: {
         {turnstileSiteKey && <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setCaptchaToken} onUnavailable={captchaUnavailable} />}
         <button type="submit" className="loam-primary-button loam-auth-submit" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? reset ? 'Sending link...' : create ? 'Creating account...' : 'Logging in...' : reset ? 'Send reset link' : create ? 'Create account' : 'Log in'}</button>
       </form>
-      {!reset && <><div className="loam-auth-divider"><span />or continue with<span /></div>
-        <button type="button" className="loam-google-button" disabled={pending || import.meta.env.VITE_GOOGLE_AUTH_ENABLED !== 'true'} title={import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true' ? undefined : 'Google sign-in setup is pending. Use email sign-in.'} onClick={googleSignIn}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button></>}
+      {!reset && googleEnabled && <><div className="loam-auth-divider"><span />or continue with<span /></div>
+        <button type="button" className="loam-google-button" disabled={pending} onClick={googleSignIn}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button></>}
+      {!reset && !create && !googleEnabled && <details className="account-help">
+        <summary>Google sign-in is unavailable</summary>
+        <p>If you registered with Gmail, enter that address and your LOAM password above. Never enter your Google password here.</p>
+        <button type="button" disabled={pending} onClick={() => navigate('reset')}>Reset my LOAM password</button>
+        <p>To find saved ideas, use the same browser profile and site address you used before. After signing in, choose Copy local work into my account to sync those ideas across devices.</p>
+      </details>}
+      {!reset && !create && onResumeLocal && <button className="loam-google-button" type="button" disabled={pending} onClick={() => {
+        try { onResumeLocal() } catch { setMessageSuccess(false); setMessage('Cannot open local work. Allow browser storage and try again.') }
+      }}>Resume local ideas on this browser</button>}
       <p className="loam-auth-switch">{reset ? 'Remember your password?' : create ? 'Already have an account?' : "Don't have an account?"} <button type="button" disabled={pending} onClick={() => navigate(create || reset ? 'sign-in' : 'create')}>{create || reset ? 'Log in' : 'Sign up'}</button></p>
     </section>}
     <footer className="loam-entry-footer"><button type="button" onClick={onOverview}>About Loam</button>{contactEmail && <><a href={import.meta.env.BASE_URL + 'privacy'}>Privacy</a><a href={import.meta.env.BASE_URL + 'terms'}>Terms</a></>}</footer>

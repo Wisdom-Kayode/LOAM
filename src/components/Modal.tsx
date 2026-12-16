@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
-export function Modal({ label, className, onClose, children }: {
+export function Modal({ open = true, preview, label, className, onClose, children }: {
+  open?: boolean
+  preview?: boolean
   label: string
   className: string
   onClose: () => void
@@ -10,17 +12,17 @@ export function Modal({ label, className, onClose, children }: {
 
   useEffect(() => {
     const element = dialog.current
-    if (!element) return
+    if (!element || preview || !open) return
     const trigger = document.activeElement
     element.showModal()
     return () => {
       element.close()
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
     }
-  }, [])
+  }, [open, preview])
 
   return (
-    <dialog ref={dialog} aria-label={label} className={className}
+    <dialog open={preview || undefined} data-preview={preview || undefined} ref={dialog} aria-label={label} className={className}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return

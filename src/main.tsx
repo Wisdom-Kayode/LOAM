@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { reportFailure } from './lib/recovery'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,11 +18,17 @@ function analyticsUrl(url: string) {
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
-    console.warn('LOAM offline cache could not be installed', error)
+    reportFailure('offline-cache', error)
   })
 }
 
-createRoot(document.getElementById('root')!).render(
+const fonts = document.querySelector<HTMLLinkElement>('#loam-fonts')
+if (fonts) fonts.media = 'all'
+createRoot(document.getElementById('root')!, {
+  // The nearest boundary reports a sanitized failure category.
+  onCaughtError: () => {},
+  onRecoverableError: error => reportFailure('render-recovery', error),
+}).render(
   <StrictMode>
     <ErrorBoundary><App /></ErrorBoundary>
     {import.meta.env.PROD && <Analytics beforeSend={(event) => ({ ...event, url: analyticsUrl(event.url) })} />}

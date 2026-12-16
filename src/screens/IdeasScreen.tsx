@@ -33,7 +33,7 @@ export function IdeasScreen({
           <button type="button" className="loam-icon-button" aria-label="Open trash" onClick={onOpenTrash}>
             <Icon name="delete" />
           </button>
-          <button type="button" className="loam-primary-button" onClick={onNewSeed}>New idea</button>
+          <button type="button" className="loam-primary-button" aria-label="Capture a new idea" onClick={onNewSeed}>New idea</button>
         </div>
       </header>
 

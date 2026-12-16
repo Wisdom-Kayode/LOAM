@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, AudioLines, CalendarDays, Circle, Flame, Globe, Lightbulb,
+  House, ChartNoAxesColumnIncreasing, Menu, Settings, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Circle, Flame, Globe, Lightbulb,
   MessageCircle, Mic, Moon, NotebookPen, Pin, Plus, Settings2, Snowflake,
   Sparkles, Square, Sun, Trash2, X,
 } from 'lucide-react'
@@ -27,7 +27,10 @@ const icons = {
   public: Globe,
   push_pin: Pin,
   stop: Square,
-  today: CalendarDays,
+  today: House,
+  rhythm: ChartNoAxesColumnIncreasing,
+  menu: Menu,
+  settings: Settings,
   tune: Settings2,
 } as const
 

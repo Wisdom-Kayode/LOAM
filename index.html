@@ -5,37 +5,70 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>LOAM — Creator Studio</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/logos/loam-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#4b9760" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600;700&display=swap"
+      id="loam-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
       #boot-splash {
-        position: fixed;
-        inset: 0;
-        background: radial-gradient(ellipse at 0 100%, #c8eaff, transparent 65%), radial-gradient(ellipse at 100% 0, #ddf6e5, transparent 60%), #f4f7ff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 9999;
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center;
+        color:#192b36; font:16px/1.5 system-ui,sans-serif; text-align:center;
+        background:radial-gradient(ellipse at 15% 92%,#a6dfff,transparent 62%),
+          radial-gradient(ellipse at 90% 5%,#bcefd4,transparent 62%),#f4f7ff;
+        background-size:130% 130%; animation:boot-tide 6s ease-in-out infinite alternate;
+        transition:opacity .18s ease-out;
       }
-      #boot-splash img { animation: boot-reveal .5s ease-out both; }
-      @keyframes boot-reveal { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
-      @media (prefers-reduced-motion: reduce) { #boot-splash img { animation: none; } }
-      .dark #boot-splash {
-        background: #1c1511;
+      #boot-splash[data-ready] { opacity:0; pointer-events:none }
+      .boot-logo { width:min(58vw,226px); position:relative; animation:boot-reveal .4s ease-out both }
+      .boot-logo img { display:block; width:100%; height:auto }
+      .boot-logo::after {
+        content:""; position:absolute; left:36.6%; top:46%; width:17%; aspect-ratio:1;
+        border-radius:50%; transform:translate(-50%,-50%);
+        background:radial-gradient(#ffdb75aa,#ffae3955 36%,transparent 70%);
+        animation:boot-glow 1.6s ease-in-out infinite alternate;
+      }
+      #boot-recovery { max-width:320px; padding:24px }
+      #boot-recovery a { display:inline-block; padding:10px 24px; border-radius:28px; background:#236644; color:white }
+      /* A discrete fallback if neither script arrives, including with JS disabled. */
+      #boot-splash > * { grid-area:1 / 1 }
+      #boot-splash:not([data-watchdog]) > .boot-logo { visibility:visible; animation:boot-reveal .4s ease-out both, boot-hide 0s 15s forwards }
+      #boot-splash:not([data-watchdog]) > #boot-backup { max-width:300px; visibility:hidden; animation:boot-show 0s 15s forwards !important }
+      #boot-splash[data-watchdog] > #boot-backup { display:none }
+      @keyframes boot-hide { to { visibility:hidden } }
+      @keyframes boot-show { to { visibility:visible } }
+      @keyframes boot-reveal { from { opacity:.35; transform:translateY(6px) scale(.97) } }
+      @keyframes boot-tide { from { background-position:0 100% } to { background-position:100% 0 } }
+      @keyframes boot-glow { from { opacity:.2 } to { opacity:1 } }
+      @media (prefers-reduced-motion:reduce) {
+        #boot-splash,.boot-logo,.boot-logo::after { animation:none; transition:none }
+        #boot-splash:not([data-watchdog]) > .boot-logo { animation:boot-hide 0s 15s forwards !important }
+      }
+      @media (prefers-color-scheme:dark) {
+        #boot-splash { color:#f2f7ff; background-color:#111b25;
+          background-image:radial-gradient(ellipse at 15% 92%,#194161,transparent 62%),radial-gradient(ellipse at 90% 5%,#154c42,transparent 62%) }
       }
     </style>
   </head>
   <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
-    <div id="root">
-      <div id="boot-splash">
-        <img src="/logos/loam-wordmark-light.svg" alt="Loam" width="209" height="80" />
+    <div id="boot-splash">
+      <div class="boot-logo" role="status" aria-label="Opening Loam">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/logos/loam-wordmark-dark.svg" />
+          <img src="/logos/loam-wordmark-light.svg" alt="LOAM" width="226" height="86" />
+        </picture>
       </div>
+      <div id="boot-recovery" role="alert" hidden>
+        <h1>LOAM couldn’t start</h1>
+        <p>Check your connection and reload the app.</p>
+        <a href="">Reload app</a>
+      </div>
+      <p id="boot-backup" role="alert">LOAM couldn’t start. Check your connection, enable JavaScript and reload this page in your browser.</p>
     </div>
+    <script src="/boot.js" async></script>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

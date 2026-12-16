@@ -1,0 +1,259 @@
+import { test, expect, chromium, type Page } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const sizes = [[360,800],[390,844],[768,1024],[1366,768],[1440,900]]
+const gallery = process.env.LOAM_SCREENSHOTS
+if (gallery) mkdirSync(gallery,{recursive:true})
+
+async function controlledAccount(page: Page) {
+  await page.route('**/src/lib/supabase.ts*',route => route.fulfill({contentType:'application/javascript',body:`
+    const user={id:'motion',email:'studio@example.invalid',user_metadata:{display_name:'Alex'}}
+    let notify
+    const session=()=>sessionStorage.getItem('fixture')==='yes'?{user}:null
+    export const supabase={auth:{
+      getSession:async()=>({data:{session:session()}}),
+      onAuthStateChange(fn){notify=fn;return {data:{subscription:{unsubscribe(){}}}}},
+      signInWithPassword:async()=>{sessionStorage.setItem('fixture','yes');notify('SIGNED_IN',session());return {data:{session:session()},error:null}},
+      signOut:async()=>{sessionStorage.removeItem('fixture');notify('SIGNED_OUT',null);return {error:null}},
+      updateUser:async({data})=>{user.user_metadata=data;return {error:null}}
+    },functions:{invoke:async()=>{await new Promise(r=>setTimeout(r,400));return {data:{text:'Open with the moment the workshop went quiet. Then explain what changed.'}}}}}
+  `}))
+}
+
+for (const [width,height] of sizes) {
+  test('studio journey and overlay geometry at '+width+'x'+height,async({page})=>{
+    test.setTimeout(100000)
+    const uncaught:string[]=[]
+    page.on('pageerror',e=>uncaught.push(e.name))
+    await page.setViewportSize({width,height})
+    await controlledAccount(page)
+    await page.addInitScript(()=>{
+      if(sessionStorage.getItem('fixture'))return
+      sessionStorage.setItem('fixture','yes')
+      const date=new Date()
+      const day=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+      const today=day(date)
+      date.setDate(date.getDate()+2)
+      const ideas=[
+        {title:'What I noticed at the workshop',status:'sprouting',nextStep:'Write the opening line.'},
+        {title:'How I plan a week of videos',status:'seed'},
+        {title:'Lessons from my first project',status:'scripted',scheduledFor:day(date),scheduledTime:'16:30'},
+        {title:'My first week filming',status:'posted',postedAt:today}]
+      localStorage.setItem('loam-account:motion:ideas',JSON.stringify(ideas.map((idea,i)=>({id:'item-'+i,createdAt:today,tags:[],note:'',...idea}))))
+    })
+    const click=(name:string)=>page.getByRole('button',{name,exact:true}).click()
+    const capture=async(name:string)=>{
+      await page.evaluate(async()=>{
+        await document.fonts.ready
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+        await Promise.allSettled(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished))
+      })
+      const failures=await page.evaluate(()=>{
+        const failed:string[]=[]
+        if(document.documentElement.scrollWidth>innerWidth+1)failed.push('document overflow')
+        for(const el of document.querySelectorAll<HTMLElement>('dialog[open],.loam-navigation,.loam-ai-float,.loam-header-wordmark')){
+          const r=el.getBoundingClientRect()
+          if(r.left < -1 || r.right>innerWidth+1 || r.bottom>innerHeight+1 || el.scrollWidth>el.clientWidth+2)failed.push(el.className)
+          if(el instanceof HTMLImageElement && !el.naturalWidth)failed.push('logo decode')
+        }
+        const nav=document.querySelector('nav')!.getBoundingClientRect()
+        const logo=document.querySelector('.loam-header-wordmark')!.getBoundingClientRect()
+        if(nav.top<logo.bottom || nav.top<innerHeight*.75)failed.push('nav overlaps header')
+        const avatar=document.querySelector('.loam-ai-float')?.getBoundingClientRect()
+        if(avatar && nav.right>avatar.left)failed.push('avatar overlaps nav')
+        return failed
+      })
+      if(gallery)await page.screenshot({path:join(gallery,width+'-'+name+'.png')})
+      expect.soft(failures,name).toEqual([])
+    }
+    await page.goto('/')
+    await page.getByRole('heading',{name:/Alex/}).waitFor()
+    await capture('today')
+    await click('Reminders')
+    await expect(page.getByText(/No reminders yet/)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await click('Open navigation')
+    await capture('drawer')
+    await page.keyboard.press('Escape')
+    await expect(page.getByLabel('Open navigation')).toBeFocused()
+    await click('Idea bank')
+    await page.getByRole('heading',{name:'Idea bank',exact:true}).waitFor()
+    await capture('ideas')
+    await expect(page.locator('.swipe-action-reveal-right,.swipe-action-reveal-left')).toHaveCount(0)
+    await click('Capture a new idea')
+    await page.getByLabel('Idea title').fill('Camera notes')
+    await expect(page.getByText('Draft saved on this device.')).toBeVisible()
+    await capture('editor')
+    await click('Save')
+    await expect(page.getByText('Idea saved on this device')).toBeVisible()
+    await page.getByText('Camera notes',{exact:true}).click()
+    await page.getByLabel('Idea title').fill('Revised camera notes')
+    await click('Save')
+    await expect(page.getByText('Revised camera notes',{exact:true})).toBeVisible()
+    await click('Calendar')
+    await page.getByText('Scheduled posts').waitFor()
+    await page.reload()
+    await page.getByText('Scheduled posts').waitFor()
+    await expect(page).toHaveURL(/#calendar$/)
+    await capture('calendar')
+    expect(await page.locator('.loam-calendar-days').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(7)
+    await click('Rhythm')
+    await page.getByText('Weekly activity').waitFor()
+    await capture('rhythm')
+    await page.getByLabel('Weekly goal',{exact:true}).fill('2')
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax','2')
+    await click('Open AI helper')
+    await click('Start new session')
+    await click('Start with a blank session')
+    const message=page.getByLabel('Message',{exact:true})
+    await message.fill('Help me open my workshop story.')
+    await message.press('Enter')
+    await expect(page.getByText(/Open with the moment/)).toBeVisible()
+    await message.fill('Keep this draft')
+    await capture('assistant')
+    await click('Full screen')
+    await capture('expanded')
+    const sheet=page.getByRole('dialog',{name:'AI helper'})
+    await expect(sheet).toHaveClass(/is-expanded/)
+    expect((await sheet.boundingBox())!.width).toBeGreaterThanOrEqual(width-2)
+    await click('Smaller view')
+    await click('Minimize')
+    await click('Open AI helper')
+    await expect(message).toHaveValue('Keep this draft')
+    await page.keyboard.press('Escape')
+    await page.getByLabel('Open navigation').click()
+    await click('Open Settings')
+    await page.getByText('Your profile').waitFor()
+    await capture('settings')
+    await page.getByLabel('Display name').fill('AlexandriaLongNameWithoutSpaces'.repeat(2).slice(0,60))
+    await click('Save name')
+    await expect(page.getByText('Display name saved.')).toBeVisible()
+    await page.getByRole('button',{name:'Dark',exact:true}).click()
+    await click('Today')
+    await capture('long-name-dark')
+    await page.getByLabel('Open navigation').click()
+    await click('Open Settings')
+    await click('Sign out')
+    await expect(page.getByLabel('Open navigation')).toHaveCount(0)
+    await page.goto('/?entry=login')
+    await page.getByLabel('Email address',{exact:true}).fill('studio@example.invalid')
+    await page.getByLabel('Password',{exact:true}).fill('Controlled-test-only')
+    await page.getByRole('button',{name:'Log in',exact:true}).first().click()
+    await page.getByLabel('Open navigation').waitFor()
+    await page.reload()
+    await expect(page.getByLabel('Open navigation')).toBeVisible()
+    expect(uncaught).toEqual([])
+  })
+}
+
+test('browser MediaRecorder captures synthetic audio and speech events populate notes',async({baseURL})=>{
+  const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
+  try {
+    const page=await browser.newPage({baseURL,viewport:{width:390,height:844}})
+    const errors:string[]=[]
+    page.on('pageerror',e=>errors.push(e.name))
+    await page.addInitScript(()=>{
+      localStorage.setItem('loam-v1:local-open','true')
+      Object.defineProperty(window,'SpeechRecognition',{value:class {
+        onstart?:()=>void
+        onresult?:(event:unknown)=>void
+        onend?:()=>void
+        start(){this.onstart?.();this.onresult?.({resultIndex:0,results:[[{transcript:'Speech test in the studio'}]]});this.onend?.()}
+        stop(){this.onend?.()}
+      }})
+    })
+    await page.goto('/')
+    await page.getByLabel('Capture a new idea').click()
+    await page.getByText('Speech to Text').click()
+    await expect(page.getByLabel('Idea title')).toHaveValue('Speech test in the studio')
+    await page.getByText('Record Voice').click()
+    const stop=page.getByRole('button',{name:/Stop \(/})
+    await expect(stop).toBeVisible({timeout:20000})
+    await page.waitForTimeout(850)
+    await stop.click()
+    await expect(page.locator('audio')).toHaveAttribute('src',/^data:audio\/.+base64,.{100,}/)
+    await page.getByRole('button',{name:'Save',exact:true}).click()
+    await page.reload()
+    await page.getByRole('button',{name:'Idea bank',exact:true}).click()
+    await expect(page.getByLabel('Idea recording')).toHaveAttribute('src',/^data:audio\//)
+    expect(errors).toEqual([])
+  } finally {await browser.close()}
+})
+
+test('navigation moves the selected pill and reduced motion stops transitions', async ({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:local-open','true'))
+  await page.goto('/')
+  const nav=page.locator('.loam-navigation')
+  await expect(nav).toBeVisible()
+  const pill=()=>nav.evaluate(el=>getComputedStyle(el,'::before').transform)
+  const initial=await pill()
+  await nav.evaluate(el=>el.addEventListener('transitionrun',event=>{
+    if(event instanceof TransitionEvent && event.pseudoElement==='::before' && event.propertyName==='transform')el.setAttribute('data-moved','yes')
+  }))
+  await page.getByRole('button',{name:'Calendar',exact:true}).click()
+  await expect(nav).toHaveAttribute('data-moved','yes')
+  await expect.poll(pill).not.toBe(initial)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect.poll(()=>nav.evaluate(el=>getComputedStyle(el,'::before').transitionDuration)).toBe('0s')
+})
+
+
+test('Today shortcuts open voice controls and import a local text draft',async ({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:local-open','true'))
+  await page.goto('/')
+  await expect.poll(()=>page.locator('.loam-ai-float img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBe(1254)
+  await page.getByRole('button',{name:'Record',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Record Voice'})).toHaveAttribute('data-voice','true')
+  await page.keyboard.press('Escape')
+  const picker=page.getByLabel('Import text or Markdown')
+  await picker.setInputFiles({name:'empty.md',mimeType:'text/markdown',buffer:Buffer.from('')})
+  await expect(page.getByText(/Choose a nonempty/)).toBeVisible()
+  await picker.setInputFiles({name:'Workshop.md',mimeType:'text/markdown',buffer:Buffer.from('First take')})
+  await expect(page.getByLabel('Idea title')).toHaveValue('Workshop')
+  await expect(page.getByText('Draft saved on this device.')).toBeVisible()
+  await expect(page.getByPlaceholder('Capture the details before they disappear...')).toHaveValue('First take')
+  await page.getByRole('button',{name:'Save',exact:true}).click()
+  await page.reload()
+  await expect(page.getByText('Workshop',{exact:true})).toBeVisible()
+})
+
+test('denying the microphone leaves a usable text editor',async({page,context})=>{
+  await context.grantPermissions([])
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:local-open','true'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'Record',exact:true}).click()
+  await page.getByRole('button',{name:'Record Voice'}).click()
+  await expect(page.getByText(/could not access your microphone/)).toBeVisible({timeout:15000})
+  await page.getByLabel('Idea title').fill('Typed instead')
+  await page.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(page.getByText('Typed instead',{exact:true})).toBeVisible()
+})
+
+test('missing assistant service keeps the message and permits retry',async({page})=>{
+  await page.route('**/src/lib/supabase.ts*',async route=>{
+    const original=await route.fetch()
+    const body=await original.text()
+    const dependency=body.match(/from "([^"]*supabase_supabase-js[^"]*)"/)?.[1]
+    if(!dependency) throw Error('Supabase client import unavailable')
+    await route.fulfill({contentType:'application/javascript',body:`
+      import {FunctionsHttpError} from "${dependency}"
+      const user={id:'absent',email:'test@example.invalid',user_metadata:{display_name:'Alex'}}
+      let count=0
+      export const supabase={auth:{getSession:async()=>({data:{session:{user}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
+        functions:{invoke:async()=>count++ ? {data:{text:'Service restored'}} : {error:new FunctionsHttpError(new Response(null,{status:404}))}}}`})
+  })
+  await page.goto('/')
+  await page.getByRole('button',{name:'Open AI helper'}).click()
+  await page.getByRole('button',{name:'Start new session'}).click()
+  await page.getByRole('button',{name:'Start with a blank session'}).click()
+  const message=page.getByLabel('Message',{exact:true})
+  await message.fill('Test my introduction')
+  await message.press('Enter')
+  await expect(page.getByText(/AI is unavailable on this installation/)).toBeVisible()
+  await expect(message).toHaveValue('Test my introduction')
+  await page.getByRole('button',{name:/retry|try again/i}).click()
+  await expect(page.getByText('Service restored')).toBeVisible()
+})

@@ -522,7 +522,7 @@
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.94); }
 }
-.record-pulse { animation: recordPulse 1.2s ease-in-out infinite; }
+.record-pulse .loam-icon { animation: recordPulse 1.2s ease-in-out infinite; }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -725,22 +725,6 @@
 .loam-chat-user { max-width: min(100%, 560px); }
 .loam-studio .composer-bar { flex-wrap: nowrap; }
 
-@media (min-width: 1050px) {
-  .loam-studio { padding-inline-start: 178px; }
-  .loam-navigation {
-    top: 32px;
-    bottom: auto;
-    left: 20px;
-    width: 144px;
-    grid-template-columns: 1fr;
-    transform: none;
-  }
-  .loam-navigation button { display: flex; justify-content: flex-start; gap: 8px; padding: 0 10px; }
-  .loam-nav-label { font-size: .8125rem; }
-  .loam-workspace { padding-bottom: 48px; }
-  .loam-chat .composer-bar { bottom: 20px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
@@ -776,7 +760,10 @@
 .loam-today-feature h2 { font: 750 clamp(1.6rem, 4vw, 2.5rem)/1.15 var(--font-headline); letter-spacing: -.035em; }
 .loam-today-feature p { max-width: 65ch; }
 .loam-feature-button { min-height: 44px; padding: 8px 14px; border: 1px solid currentColor; border-radius: 999px; }
-.loam-progress { width: 100%; height: .625rem; accent-color: var(--loam-amber); }
+.loam-progress { display:block; appearance:none; width:100%; height:8px; border:0; border-radius:8px; overflow:hidden; background:var(--loam-line); accent-color:var(--loam-feature) }
+.loam-progress::-webkit-progress-bar { background:var(--loam-line) }
+.loam-progress::-webkit-progress-value { border-radius:8px; background:var(--loam-feature) }
+.loam-progress::-moz-progress-bar { border-radius:8px; background:var(--loam-feature) }
 .loam-badge { flex: none; padding: 2px 8px; border-radius: 999px; font-size: .75rem; }
 .loam-wrap { flex-wrap: wrap; }
 .loam-stage-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-variant); }
@@ -798,10 +785,6 @@
 .loam-calendar-days button[aria-current="date"] { background: var(--loam-feature); color: var(--loam-feature-text); font-weight: 750; }
 .loam-calendar-dots { display: flex; justify-content: center; gap: 3px; min-height: 5px; }
 .loam-calendar-dots i { width: 5px; height: 5px; border-radius: 50%; }
-@media (min-width: 1050px) {
-  .loam-toast { bottom: 24px; }
-}
-
 .loam-icon { display: inline-block; flex: none; vertical-align: middle; }
 .loam-navigation [aria-current="page"] .loam-icon { stroke-width: 2.5; }
 .loam-text-button { justify-self: start; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
@@ -814,7 +797,6 @@
 
 .loam-search { display: grid; gap: 8px; }
 .loam-search input { width: 100%; padding: 12px 14px; border: 1px solid var(--loam-line); border-radius: 12px; background: var(--surface-lowest); color: inherit; }
-.loam-quick-capture { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 16px #0002; }
 .loam-today-feature { display: grid; gap: 12px; }
 .loam-today-feature h2 { font-size: clamp(1.5rem, 4vw, 2.25rem); line-height: 1.2; }
 .loam-today-feature .loam-inverse-button { background: var(--loam-feature); color: var(--loam-feature-text); }
@@ -848,7 +830,6 @@
 .loam-ai-float { position: fixed; z-index: 35; bottom: calc(20px + env(safe-area-inset-bottom)); right: max(16px,calc((100vw - 550px)/2)); width: 60px; height: 60px; border-radius: 50%; background: #effff8; box-shadow: 0 5px 18px #355c732b; display: grid; place-items: center; border: 1px solid #e3f5ee; }
 .loam-avatar { display: block; width: 52px; height: 52px; background: url('/loam-assistant.svg') center/contain no-repeat; }
 .loam-avatar-large { width: 190px; height: 190px; filter: drop-shadow(0 16px 13px #42677725); }
-.loam-quick-capture { bottom: calc(100px + env(safe-area-inset-bottom)); }
 .loam-welcome { align-items: center; justify-content: center; min-height: 100svh; text-align: center; gap: 24px; }
 .loam-welcome-logo { width: 180px; height: auto; }
 .loam-welcome > .loam-primary-button { width: 100%; margin-top: 30px; min-height: 52px; }
@@ -960,27 +941,16 @@
 .loam-skeleton-row { display:flex; align-items:center; gap:14px; }
 .loam-ai-loading { display:grid; gap:12px; padding:18px; min-height:100px; }
 .loam-connection-banner { background:var(--surface-variant); border:1px solid var(--loam-line); padding:10px 14px; border-radius:12px; font-size:.875rem; }
-.loam-launch { min-height:100svh; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:24px; background:radial-gradient(ellipse at 0 100%,#bfe6ff88,transparent 60%),radial-gradient(ellipse at 100% 0,#d2f6dd88,transparent 60%),var(--surface); }
-.loam-launch-symbol { width:88px; height:88px; }
-.loam-launch-mark { animation:loam-launch-in .5s ease-out both,loam-illuminate 1.4s ease-in-out infinite alternate; }
-.loam-launch-wordmark { width:200px; height:78px; object-fit:contain; animation:loam-reveal .4s .1s both; }
-.loam-side-menu { animation:loam-slide-in .28s ease-out; }
 .loam-tile, .loam-navigation button, .loam-primary-button, .loam-inverse-button { transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s; }
-button:active:not(:disabled) { transform:translateY(1px); }
 button:disabled { opacity:.5; cursor:not-allowed; }
 :focus-visible { outline:2px solid var(--loam-focus); outline-offset:3px; }
-.loam-workspace > section { animation:loam-reveal .18s ease-out; }
 .loam-modal[open] { animation:loam-sheet-in .25s ease-out; }
-.loam-assistant-sheet { margin:auto 16px 16px auto; width:min(480px,calc(100vw - 32px)); max-height:85dvh; min-height:45dvh; overflow-y:auto; border:1px solid var(--loam-line); border-radius:28px; padding:20px; background:var(--surface); color:var(--fg); box-shadow:0 16px 60px #152f4b30; }
-.loam-assistant-sheet[open] { animation:loam-sheet-in .28s ease-out; }
 .loam-assistant-sheet::backdrop { background:#10223b44; backdrop-filter:blur(4px); }
-.loam-assistant-sheet.is-expanded { margin:auto; width:100vw; height:100dvh; max-width:none; max-height:none; border-radius:0; }
 .loam-sheet-controls { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; position:sticky; top:0; z-index:2; background:var(--surface); padding-bottom:8px; }
 .loam-assistant-sheet .composer-bar { bottom:0; }
 .loam-ai-float { background:transparent; border:0; box-shadow:none; }
 .loam-avatar-svg { width:60px; height:60px; }
 .loam-ai-float[data-animate="true"][data-state="idle"] .loam-avatar-svg { animation:loam-breathe 5s ease-in-out infinite; }
-.loam-ai-float[data-animate="true"][data-state="idle"] .loam-avatar-eyes { transform-origin:80px 80px; animation:loam-blink 9s infinite; }
 .loam-ai-float[data-animate="true"][data-state="greeting"] .loam-avatar-svg,.loam-ai-float[data-animate="true"][data-state="success"] .loam-avatar-svg { animation:loam-greet .6s ease-out; }
 .loam-ai-float[data-animate="true"][data-state="thinking"] .loam-avatar-svg { animation:loam-breathe 1.7s ease-in-out infinite; }
 .loam-ai-float[data-state="offline"] .loam-avatar-svg { opacity:.65; }
@@ -989,12 +959,8 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .loam-stepper button, .loam-topic-chip button, .loam-topic-add button, .loam-accent-option { min-width:44px; min-height:44px; }
 @keyframes loam-shimmer { to { background-position:-240% 0; } }
 @keyframes loam-reveal { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
-@keyframes loam-slide-in { from { transform:translateX(-100%); } to { transform:translateX(0); } }
 @keyframes loam-sheet-in { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
-@keyframes loam-launch-in { from { opacity:0; transform:scale(.94); } to { opacity:1; transform:scale(1); } }
-@keyframes loam-illuminate { to { filter:drop-shadow(0 0 8px #d98b2b44); } }
 @keyframes loam-breathe { 50% { transform:translateY(-3px); } }
-@keyframes loam-blink { 0%,94%,98%,100% { transform:scaleY(1); } 96% { transform:scaleY(.08); } }
 @keyframes loam-greet { 40% { transform:translateY(-5px) rotate(-5deg); } }
 @keyframes loam-listen { to { opacity:.5; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
@@ -1074,3 +1040,208 @@ html, body, #root { min-height:100%; background:var(--surface); color:var(--fg);
 .loam-auth-feedback.is-success { color:#26733d; }
 [data-theme="dark"] .loam-auth-feedback.is-error { color:#ff9da7; }
 [data-theme="dark"] .loam-auth-feedback.is-success { color:#9bdfa9; }
+.rhythm-card { display:grid; gap:14px; overflow-wrap:anywhere }
+.rhythm-card h2 { font-size:1.1rem; font-weight:700 }
+.rhythm-card[data-tour] h2 { font-size:clamp(1.3rem,5vw,1.8rem) }
+.rhythm-card label,.rhythm-card ol { font-size:.82rem }
+.rhythm-card input { width:4em; min-height:40px; border:1px solid var(--loam-line); border-radius:12px; text-align:center }
+.rhythm-card ol { display:grid; grid-template-columns:repeat(7,1fr); text-align:center }
+.rhythm-card li strong { display:block; margin-top:6px; font-size:1rem }
+.rhythm-card li[aria-current] { font-weight:800; border-bottom:3px solid var(--loam-feature) }
+.rhythm-card p span:last-child { flex-shrink:0 }
+.loam-workspace { padding-bottom:calc(116px + env(safe-area-inset-bottom)) }
+.studio-tour[open] { position:fixed; inset:0; margin:0; width:100%; height:100dvh; max-width:none; max-height:none; border:0; background:transparent; padding:0; overflow:hidden; color:var(--fg) }
+.studio-tour::backdrop { background:transparent }
+.studio-tour:has(.tour-ring[hidden]) { background:#12261f80 }
+.tour-ring { position:absolute; border-radius:18px; outline:3px solid #9ce8ad; box-shadow:0 0 0 200vmax #0c211b85; pointer-events:none }
+.tour-bubble { position:absolute; margin:auto; inset:0; width:min(380px, calc(100% - 24px)); height:fit-content; max-height:92dvh; overflow:auto; padding:16px; background:var(--surface); color:var(--fg); border:1px solid var(--loam-line); border-radius:24px; box-shadow:0 12px 44px #142a2638; outline:none }
+.tour-bubble header,.tour-bubble footer { display:flex; align-items:center; gap:10px }
+.tour-bubble header button,.tour-bubble footer button:last-child { margin-left:auto }
+.tour-bubble button { min-height:40px; padding:6px 14px; font-weight:700 }
+.tour-bubble h2 { font-size:1.05rem; font-weight:800 }
+.tour-bubble p { margin:10px 0; line-height:1.45; font-size:.95rem }
+.tour-bubble .loam-avatar-svg { width:54px; height:54px; flex:none }
+.tour-bubble footer { position:sticky; bottom:-16px; background:var(--surface); padding:4px 0 }
+.loam-drawer[data-preview] { inset:12px 0 auto; margin:0 auto; z-index:60; pointer-events:none }
+[data-tour=methods] { display:grid; gap:12px; scroll-margin-top:74px }
+[data-tour=rhythm],.loam-today-feature { scroll-margin-top:14px }
+@media(prefers-reduced-motion:no-preference) {
+ .tour-bubble { animation:loam-reveal .2s ease-out }
+ .tour-bubble .loam-avatar-svg { animation:guide-nod .6s ease-out }
+ @keyframes guide-nod { 45% { transform:translateY(-3px) rotate(-7deg) } }
+}
+@media(max-height:640px) {
+ .tour-bubble { padding:10px 14px }
+ .tour-bubble .loam-avatar-svg { height:36px; width:36px }
+ .tour-bubble p { margin:5px 0; font-size:.86rem }
+ .tour-bubble footer { bottom:-10px }
+}
+
+body:has(.studio-tour[open]) { overflow:hidden }
+.tour-bubble header div { min-width:0 }
+@media (prefers-reduced-motion:no-preference) {
+}
+.loam-loading-screen { align-content:start; min-width:0 }
+.loam-loading-screen .loam-skeleton-row { justify-content:space-between }
+.loam-loading-screen .loam-skeleton-row .loam-skeleton-text { width:48% }
+.skeleton-calendar { display:grid; gap:16px }
+.skeleton-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; justify-items:center }
+.skeleton-week .loam-skeleton-icon { width:min(100%,36px); height:auto; aspect-ratio:1 }
+.loam-recovery { display:grid; gap:12px; max-width:520px; margin:16px auto }
+[data-loading="editor"],[data-failed="editor"] { position:fixed; z-index:45; inset:12px; width:min(620px,calc(100% - 24px)); margin:auto; background:var(--surface); padding:20px; border-radius:24px; box-shadow:0 0 0 100vmax #14273866; overflow:auto; height:fit-content; max-height:calc(100dvh - 24px) }
+.loam-editor-avatar .loam-avatar-svg { width:36px; height:36px }
+[data-expression="offline"] { opacity:.72 }
+@media(prefers-reduced-motion:no-preference) {
+  [data-animate="true"] [data-expression="thinking"] { animation:loam-ponder 2.1s ease-in-out infinite }
+  [data-animate="true"] [data-expression="responding"] { animation:loam-reply .75s ease-in-out infinite alternate }
+  [data-animate="true"] [data-expression="success"] { animation:loam-greet .65s ease-out }
+  [data-animate="true"] [data-expression="error"] { animation:loam-concern .55s ease-out both }
+  [data-animate="true"] [data-expression="listening"] .loam-avatar-headset { animation:loam-listen .75s ease-in-out infinite alternate }
+  [data-animate="true"] [data-expression="listening"] { animation:loam-reply 1.4s ease-in-out infinite alternate }
+  @keyframes loam-ponder { 50% { transform:translateY(-2px) rotate(6deg) } }
+  @keyframes loam-reply { to { transform:translateY(-2px) rotate(-3deg) } }
+  @keyframes loam-concern { to { transform:rotate(-6deg) } }
+}
+
+/* Shared navigation and interaction timings. */
+.loam-studio { --travel:220ms cubic-bezier(.2,.75,.25,1); --feedback:140ms ease-out }
+.loam-workspace { padding-top:clamp(16px,3vw,32px); gap:clamp(14px,2.2vw,20px) }
+.loam-studio button:not(:disabled):active,.loam-entry button:not(:disabled):active { scale:.97 }
+.loam-studio button,.loam-entry button { transition:scale 110ms ease-out,background-color .14s,color .14s,border-color .14s,box-shadow .14s }
+.loam-logo-menu { color:var(--fg); font-size:1.1rem }
+.loam-navigation { --spacing:4px; gap:var(--spacing); isolation:isolate; left:calc(50% - 34px) }
+.loam-navigation button[aria-current="page"] { background:transparent; color:#17642b }
+.loam-navigation::before {
+  content:""; position:absolute; z-index:-1; top:5px; bottom:5px; left:9px;
+  width:calc((100% - 18px - 3 * var(--spacing)) / 4); border-radius:24px;
+  background:#d9f7dc; transform:translateX(calc(var(--slot,0) * (100% + var(--spacing))));
+  opacity:0; transition:transform var(--travel),opacity var(--feedback)
+}
+.loam-navigation[data-active]::before { opacity:1 }
+.loam-navigation[data-active="ideas"] { --slot:1 }
+.loam-navigation[data-active="calendar"] { --slot:2 }
+.loam-navigation[data-active="streak"] { --slot:3 }
+.loam-navigation button:focus-visible { outline-color:var(--loam-focus) }
+.loam-nav-label { display:none }
+.loam-navigation .loam-icon { font-size:1.1rem }
+.loam-ai-float { bottom:calc(14px + env(safe-area-inset-bottom)); right:max(10px,calc((100vw - 530px)/2)) }
+.loam-ai-float .loam-avatar-svg { filter:drop-shadow(0 4px 5px #26578226) }
+.loam-workspace .loam-home-greeting h1 { font-size:clamp(1.4rem,3.4vw,2rem); font-weight:700; overflow-wrap:anywhere }
+.loam-home-greeting > div,.loam-home-greeting > div > div { min-width:0; max-width:100% }
+.loam-today-feature { gap:9px; overflow-wrap:anywhere }
+.loam-today-feature h2 { font-size:clamp(1.22rem,2.5vw,1.65rem) }
+.loam-today-feature .loam-text-button { padding:0; min-height:32px; justify-self:start; font-size:.875rem }
+.loam-today-feature .loam-inverse-button,.loam-studio .loam-primary-button { background:color-mix(in srgb,var(--loam-feature),#062515 30%); color:white }
+.loam-metric { gap:10px; align-content:start; font-size:.88rem }
+.loam-metric strong { font-size:clamp(1.5rem,3vw,2rem) }
+.loam-progress > span { width:100%; height:100%; display:block; border-radius:inherit; background:var(--loam-feature); transform-origin:left; transition:transform .36s ease-out }
+.loam-menu-dialog,.loam-assistant-sheet {
+  opacity:0; pointer-events:none;
+  transition:opacity var(--feedback),translate var(--travel),display .22s allow-discrete,overlay .22s allow-discrete
+}
+.loam-menu-dialog { translate:-100% 0; overflow:hidden }
+.loam-side-menu { gap:4px }
+.loam-side-menu > .loam-inverse-button { background:transparent; color:var(--fg); border:0; box-shadow:none; font-weight:500; display:flex; gap:14px; justify-content:flex-start; overflow-wrap:anywhere; align-items:center; padding:10px 14px }
+.loam-side-menu > .loam-inverse-button[aria-current] { background:color-mix(in srgb,var(--loam-feature) 17%,transparent); font-weight:700 }
+.loam-side-menu > .loam-inverse-button:hover { background:var(--surface-variant) }
+.loam-menu-profile-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.loam-assistant-sheet {
+  inset:auto 0 0 auto; margin:0; translate:0 32px; border:1px solid var(--loam-line);
+  border-radius:26px 26px 0 0; width:min(100%,480px); height:min(72dvh,610px); max-height:100dvh; max-width:100%;
+  padding:12px 18px max(18px,env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain;
+  background:var(--surface); color:var(--fg); box-shadow:0 -8px 36px #152f4b21;
+  transition:opacity var(--feedback),translate var(--travel),width var(--travel),height var(--travel),border-radius var(--travel),display .22s allow-discrete,overlay .22s allow-discrete
+}
+.loam-assistant-sheet.is-expanded { width:100%; height:100dvh; border-radius:0 }
+.loam-assistant-sheet > :not(.loam-sheet-controls) { max-width:740px; margin-inline:auto; overflow-wrap:anywhere }
+.loam-sheet-controls { margin-bottom:0; top:-12px; padding-block:6px }
+.loam-sheet-controls::before { content:""; position:absolute; left:50%; top:4px; translate:-50% 0; width:42px; height:4px; border-radius:4px; background:var(--on-surface-variant); opacity:.4 }
+.loam-sheet-controls .loam-icon-button { background:transparent; color:var(--fg); border:none; box-shadow:none }
+.loam-sheet-avatar { flex-direction:column; gap:2px; margin-bottom:12px }
+.loam-sheet-avatar .loam-avatar-svg { width:72px; height:72px }
+.loam-assistant-sheet .loam-screen-header h1 { font-size:1.12rem }
+.loam-assistant-sheet .loam-chat { min-width:0 }
+.loam-assistant-sheet .composer-bar { position:sticky; bottom:0; z-index:1 }
+.loam-menu-dialog[open],.loam-assistant-sheet[open] { translate:0; opacity:1; pointer-events:auto }
+@starting-style {
+  .loam-menu-dialog[open] { translate:-100% 0; opacity:0 }
+  .loam-assistant-sheet[open] { translate:0 32px; opacity:0 }
+  .loam-progress > span { transform:scaleX(0) !important }
+}
+body:has(dialog[open]:not([data-preview])) { overflow:hidden }
+.loam-toast { color:var(--fg); background:var(--surface); border:1px solid var(--loam-line); font-size:.9rem; animation:loam-confirm .18s ease-out }
+@keyframes loam-confirm { from { opacity:0; translate:0 5px } }
+@media(prefers-reduced-motion:no-preference) {
+  .loam-workspace > :is(section,header,h1,.loam-screen-header):not(:first-child),
+  .loam-assistant-sheet > .loam-chat { animation:loam-reveal .18s ease-out }
+  .loam-studio [role="status"]:not(.loam-toast,.loam-loading-screen) { animation:loam-reveal .14s ease-out }
+}
+@media(min-width:680px) {
+  .loam-navigation button { display:flex; align-items:center; justify-content:center; gap:6px }
+  .loam-nav-label { display:block; font-size:.8rem; font-weight:600 }
+  .loam-navigation .loam-icon { font-size:.95rem }
+  .loam-assistant-sheet:not(.is-expanded) { border-radius:26px; bottom:16px; right:16px }
+}
+@media(max-width:420px) {
+  .loam-today-feature .loam-feature-button,.loam-today-feature .loam-inverse-button { font-size:.875rem; padding-inline:12px }
+  .loam-metric > span { font-size:.8rem; gap:4px }
+}
+
+/* Approved transparent artwork has padding around the headset. */
+.loam-avatar-svg { position:relative; display:block; flex:none; overflow:hidden }
+.loam-avatar-svg img { position:absolute; width:160%; max-width:none; height:auto; left:-30%; top:-36%; pointer-events:none }
+.loam-auth-hero-avatar .loam-avatar-svg { width:clamp(135px,22vh,192px); height:clamp(135px,22vh,192px) }
+.loam-avatar-svg[data-expression=error] { filter:drop-shadow(0 0 5px #ee8066) }
+.loam-avatar-svg[data-expression=listening] { filter:drop-shadow(0 0 6px #36ba79) }
+.loam-avatar-svg[data-expression=offline] { opacity:.65; filter:grayscale(.8) }
+.loam-studio,.loam-auth-page { font-family:Inter,"Segoe UI",system-ui,sans-serif }
+.loam-studio .loam-today-feature { min-height:0; gap:6px; padding:16px; border-radius:21px }
+.resume-action { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; text-align:left; align-items:center; overflow-wrap:anywhere }
+.resume-action .loam-focus-label { font-weight:700; font-size:1.12rem; opacity:1; margin:0 }
+.resume-action .loam-icon { grid-area:1 / 2 / 3; width:36px; height:36px; border-radius:50%; padding:7px; background:#ffffffad; color:#142134 }
+.resume-options { display:flex; gap:12px; flex-wrap:wrap }
+.resume-options button { font-size:.85rem; min-height:32px; text-decoration:underline; text-underline-offset:3px }
+.loam-today-feature .loam-resume { font-size:.875rem; overflow-wrap:anywhere }
+.quick-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.quick-actions button { display:grid; justify-items:center; gap:6px; background:var(--surface-lowest); box-shadow:0 4px 13px #28497810; border:1px solid var(--loam-line); padding:14px 0; border-radius:17px; font-size:.9rem; font-weight:600 }
+.quick-actions svg { width:22px }
+.quick-actions button:first-child svg { color:var(--loam-feature) }
+.quick-actions button:nth-child(2) svg { color:#8065eb }
+.loam-bento .rhythm-summary { grid-column:1/-1; position:relative; padding-right:104px; gap:5px; min-height:120px }
+.loam-bento .rhythm-summary strong { font-size:1.18rem }
+.loam-bento .rhythm-summary .week-ring { position:absolute; right:20px; top:50%; translate:0 -50%; display:grid; place-items:center; width:68px; height:68px; border-radius:50% }
+.week-ring b { display:grid; place-items:center; border-radius:50%; width:58px; height:58px; background:var(--surface); color:var(--fg) }
+.loam-bento .loam-metric:not(.rhythm-summary) { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; min-height:0; gap:8px }
+.loam-stage-filter { display:flex; flex-wrap:wrap }
+.loam-stage-filter button { flex:1 0 auto; padding-inline:10px }
+.loam-stage-filter button[aria-pressed=true] { background:color-mix(in srgb,var(--loam-feature),#062515 30%); color:white }
+.loam-drawer,.loam-chat {
+ --color-light-surface-container-low:var(--surface);
+ --color-light-surface-lowest:var(--surface-lowest);
+ --color-light-primary:#207040;
+ --color-light-on-surface:var(--fg);
+ --color-light-on-surface-variant:var(--on-surface-variant);
+ --color-light-outline-variant:var(--loam-line);
+ --color-light-primary-container:#ddf6e3;
+ --color-light-on-primary-container:#104626
+}
+.loam-drawer [data-voice=true] { outline:2px solid var(--loam-feature); background:var(--surface-lowest) }
+.loam-drawer textarea,.loam-drawer input { border-radius:14px; font-family:inherit }
+.loam-drawer header { background:var(--surface-lowest); }
+.loam-auth-page::after { background:linear-gradient(135deg,#b6f0c8aa,#a8daff99); bottom:-155px; transform:rotate(-9deg) }
+.loam-auth-page::before { background:linear-gradient(140deg,#cddfff88,#cbfadc88); top:-168px }
+.reminder-bell { position:relative; background:transparent }
+.reminder-bell i { position:absolute; top:7px; right:9px; width:10px; height:10px; background:var(--loam-feature); border-radius:50% }
+#theme-mode { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding-block:8px }
+#theme-mode button { border:1px solid var(--loam-line); border-radius:14px; display:grid; gap:6px; place-items:center; padding:10px 0; background:var(--surface-lowest); font-size:.9rem }
+#theme-mode button[aria-pressed=true] { border-color:var(--loam-feature); background:color-mix(in srgb,var(--loam-feature) 12%,var(--surface)) }
+.loam-assistant-sheet[open] { display:flex; flex-direction:column }
+.loam-assistant-sheet > * { flex-shrink:0; width:100% }
+.loam-assistant-sheet > .loam-chat { flex-grow:1 }
+.loam-assistant-sheet .composer-bar { margin-top:auto }
+.account-help { text-align:left; font-size:.9rem; line-height:1.5 }
+.account-help summary,.account-help button { cursor:pointer; font-weight:600; padding:10px 0 }
+.account-help button { text-decoration:underline; text-underline-offset:3px }
+.loam-menu-dialog[data-preview] { position:fixed; inset:0 auto 0 0; z-index:60; pointer-events:none; transition:none; background:var(--surface) }
+.account-sync { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; justify-content:space-between; font-size:.84rem; color:var(--fg) }
+.account-sync button { text-decoration:underline; text-underline-offset:3px; min-height:32px }

@@ -1,0 +1,207 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function local(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('loam-v1:local-open', 'true'))
+}
+async function session(page: Page, read: string, invoke = 'async()=>({data:{text:"Ready"}})') {
+  await page.route('**/src/lib/supabase.ts*',route=>route.fulfill({contentType:'application/javascript',body:`
+    const session={user:{id:'launch-test',email:'test@example.invalid',user_metadata:{display_name:'Sam'}}}
+    let notify
+    export const supabase={auth:{getSession:${read},onAuthStateChange:fn=>{
+      notify=fn;return {data:{subscription:{unsubscribe(){}}}}
+    }},functions:{invoke:${invoke}}}
+  `}))
+}
+
+test('one continuous splash restores session and route on refresh only', async ({page})=>{
+  await session(page,'async()=>{await new Promise(r=>setTimeout(r,1400));return {data:{session}}}')
+  await page.goto('/#settings',{waitUntil:'domcontentloaded'})
+  await expect(page.getByLabel('Opening Loam')).toBeVisible()
+  await expect(page.locator('.boot-logo img')).toHaveJSProperty('complete',true)
+  expect(await page.locator('.boot-logo').evaluate(el=>getComputedStyle(el,'::after').animationName)).toBe('boot-glow')
+  await page.screenshot({path:'test-results/launch-light.png'})
+  await expect(page.getByText('Your profile')).toBeVisible()
+  await expect(page.getByLabel('Display name')).toHaveValue('Sam')
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await page.getByRole('button',{name:'Calendar',exact:true}).click()
+  await expect(page.getByText('Scheduled posts')).toBeVisible()
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
+  await page.reload({waitUntil:'domcontentloaded'})
+  await expect(page.getByLabel('Opening Loam')).toBeVisible()
+  await expect(page.locator('.boot-logo')).toHaveCSS('animation-name','none')
+  await expect(page.getByText('Scheduled posts')).toBeVisible()
+  await expect(page).toHaveURL(/#calendar$/)
+})
+
+test('a hanging session gives recovery without a false storage guarantee',async({page})=>{
+  await page.clock.install()
+  await session(page,'()=>new Promise(()=>{})')
+  await page.goto('/')
+  await page.waitForFunction(()=>document.querySelector<HTMLLinkElement>('#loam-fonts')?.media==='all')
+  await page.waitForTimeout(150)
+  await page.clock.fastForward(12500)
+  await expect(page.getByText('We could not open your account.')).toBeVisible()
+  await expect(page.getByText(/still on this device/)).toHaveCount(0)
+  await page.unrouteAll()
+  await page.getByRole('button',{name:'Try again'}).click()
+  await expect(page.getByText('Welcome to LOAM')).toBeVisible()
+})
+
+test('failed entry bundle offers a real reload before React starts',async({page})=>{
+  await local(page)
+  await page.route('**/src/main.tsx*',route=>route.abort())
+  await page.goto('/#calendar')
+  await expect(page.locator('#boot-recovery')).toBeVisible({timeout:18000})
+  await page.unrouteAll()
+  await page.getByText('Reload app').click()
+  await expect(page.getByText('Scheduled posts')).toBeVisible()
+})
+
+test('malformed idea storage is preserved and an independent section still works',async({page})=>{
+  await local(page)
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:ideas','{bad-json'))
+  await page.goto('/#ideas')
+  await expect(page.getByText(/some records could not be read/)).toBeVisible()
+  await page.getByLabel('Open navigation').click()
+  await page.getByLabel('Open Settings').click()
+  await expect(page.getByText('Your profile')).toBeVisible()
+  expect(await page.evaluate(()=>localStorage.getItem('loam-v1:ideas'))).toBe('{bad-json')
+})
+
+test('silent write failure cannot display a saved confirmation',async({page})=>{
+  await local(page)
+  await page.goto('/')
+  await page.getByLabel('Capture a new idea').click()
+  await page.evaluate(()=>{
+    const set=Storage.prototype.setItem
+    Storage.prototype.setItem=function(key,value){if(!/editing-draft|:ideas/.test(key))set.call(this,key,value)}
+  })
+  await page.getByLabel('Idea title').fill('Keep this thought')
+  await expect(page.getByText(/Could not save this draft/)).toBeVisible()
+  await page.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(page.getByLabel('Idea title')).toHaveValue('Keep this thought')
+  await expect(page.getByText('Idea saved on this device')).toHaveCount(0)
+})
+
+test('recording shows a listening expression in the editor and success settles to idle',async({page})=>{
+  await local(page)
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>({getTracks:()=>[]})})
+    Object.defineProperty(window,'MediaRecorder',{value:class {
+      state='inactive'
+      mimeType='audio/webm'
+      onstop?:()=>void
+      start(){this.state='recording'}
+      stop(){this.state='inactive';this.onstop?.()}
+    }})
+  })
+  await page.goto('/')
+  await expect(page.locator('.loam-ai-float')).toHaveAttribute('data-state','idle')
+  await page.getByLabel('Capture a new idea').click()
+  await page.getByText('Record Voice').click()
+  await expect(page.locator('.loam-editor-avatar [data-expression=listening]')).toBeVisible()
+  await page.getByRole('button',{name:/Stop \(/}).click()
+  await page.getByLabel('Idea title').fill('Recorded thought')
+  await page.getByRole('button',{name:'Save',exact:true}).click()
+  await expect(page.locator('.loam-ai-float')).toHaveAttribute('data-state','success')
+  await expect(page.locator('.loam-ai-float')).toHaveAttribute('data-state','idle')
+  await page.context().setOffline(true)
+  await expect(page.locator('.loam-ai-float')).toHaveAttribute('data-state','offline')
+})
+
+test('assistant deadline clears skeleton, retains text and supports retry',async({page})=>{
+  await page.clock.install()
+  await session(page,'async()=>({data:{session}})','async()=>{if(!window.called){window.called=true; return new Promise(()=>{})} await new Promise(r=>setTimeout(r,300));return {data:{text:"Recovered reply"}}}')
+  await page.goto('/')
+  await page.getByLabel('Open AI helper',{exact:true}).click()
+  await page.getByLabel('Start new session').click()
+  await page.getByText('Start with a blank session').click()
+  const input=page.getByLabel('Message',{exact:true})
+  await input.fill('Keep this message')
+  await page.getByLabel('Send message').click()
+  await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','thinking')
+  await page.clock.fastForward(41000)
+  await expect(page.getByLabel('Writing a response')).toHaveCount(0)
+  await expect(input).toHaveValue('Keep this message')
+  await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','error')
+  await page.getByRole('button',{name:'Try again'}).click()
+  await expect(page.getByText('Recovered reply')).toBeVisible()
+  await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','responding')
+})
+
+test('skeleton matches the requested screen and the assistant remains independent',async({page})=>{
+  await local(page)
+  await page.goto('/')
+  for(const [moduleName,action,variant,content] of [
+    ['CalendarScreen','Calendar','calendar','Scheduled posts'],
+    ['SettingsScreen','Open Settings','settings','Your profile'],
+    ['StreakScreen','Rhythm','rhythm','Weekly activity'],
+    ['ClaudeScreen','Open AI helper','assistant','Go to sign in'],
+    ['IdeaDrawer','Capture a new idea','editor','Voice capture']
+  ]){
+    let release!:()=>void
+    const hold=new Promise<void>(resolve=>{release=resolve})
+    const path='**/'+moduleName+'.tsx*'
+    await page.route(path,async route=>{await hold;await route.continue()})
+    if (action === 'Open Settings') await page.getByLabel('Open navigation').click()
+    await page.getByRole('button',{name:action,exact:true}).click()
+    try {
+      await expect(page.locator('[data-loading='+variant+']')).toBeVisible()
+      await expect(page.locator('#boot-splash')).toHaveCount(0)
+    } finally {release()}
+    await expect(page.getByText(content,{exact:true})).toBeVisible()
+    await page.unroute(path)
+    if(variant==='assistant') await page.getByRole('button',{name:'Minimize'}).click()
+  }
+})
+
+test('animation pauses while hidden, respects reduced motion and stays off for navigation',async({page})=>{
+  await local(page)
+  await page.goto('/')
+  const avatar=page.locator('.loam-ai-float .loam-avatar-svg')
+  await expect(avatar).toHaveCSS('animation-name','loam-breathe')
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true})
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(avatar).toHaveCSS('animation-play-state','paused')
+  await page.evaluate(()=>{
+    Reflect.deleteProperty(document,'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect(avatar).toHaveCSS('animation-name','none')
+  await page.getByRole('button',{name:'Idea bank',exact:true}).click()
+  await expect(page.getByText('Capture your first idea')).toBeVisible()
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+})
+
+test('a late initial session result cannot replace a newer authenticated session',async({page})=>{
+  await session(page,"async()=>{setTimeout(()=>notify('SIGNED_IN',session),100);await new Promise(r=>setTimeout(r,600));return {data:{session:null}}}")
+  await page.goto('/#settings')
+  await expect(page.getByText('Your profile')).toBeVisible()
+  await page.waitForTimeout(750)
+  await expect(page.getByLabel('Display name')).toHaveValue('Sam')
+  await expect(page).toHaveURL(/#settings$/)
+})
+
+test('startup can exit even when neither script executes',async({browser})=>{
+  const page=await browser.newPage({javaScriptEnabled:false,reducedMotion:'reduce'})
+  try {
+    await page.goto('/#ideas')
+    await expect(page.locator('#boot-backup')).toBeVisible({timeout:21000})
+    await expect(page.locator('.boot-logo')).toBeHidden()
+  } finally {await page.close()}
+})
+
+test('Trash uses its own loader and an explicit empty state',async({page})=>{
+  await local(page)
+  let release!:()=>void
+  const hold=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/TrashScreen.tsx*',async route=>{await hold;await route.continue()})
+  await page.goto('/#trash',{waitUntil:'domcontentloaded'})
+  try {await expect(page.locator('[data-loading=trash]')).toBeVisible()}
+  finally {release()}
+  await expect(page.getByText('Your trash is empty.')).toBeVisible()
+})

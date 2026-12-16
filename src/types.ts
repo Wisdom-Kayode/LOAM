@@ -45,6 +45,7 @@ export interface Profile {
   name: string
   handle: string
   weeklyGoal: number
+  goalHistory?: Record<string, number>
   topics?: string
   dark: boolean
   accent: AccentChoice

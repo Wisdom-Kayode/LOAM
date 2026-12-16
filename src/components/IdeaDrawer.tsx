@@ -1,4 +1,6 @@
-import { assistantFeedback } from '../lib/feedback'
+import { AssistantAvatar } from './AssistantAvatar'
+import { writeVerified } from '../lib/recovery'
+import { assistantFeedback, type AssistantState } from '../lib/feedback'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 import { requestAi } from '../lib/ai'
@@ -10,6 +12,7 @@ Status
 
 
 export function IdeaDrawer({
+  focusVoice = false, preview = false, assistantState, animate, saveError,
   idea,
   isNew,
   aiAvailable,
@@ -20,35 +23,53 @@ export function IdeaDrawer({
   topics,
   draftStorageKey,
 }: {
+  focusVoice?: boolean
+  preview?: boolean
+  saveError?: string | null
+  assistantState: AssistantState
+  animate: boolean
   idea: Idea
   isNew: boolean
   aiAvailable: boolean
   onClose: () => void
   onSave: (i: Idea) => void
-  onDelete: (id: string) => void
+  onDelete: (draft: Idea) => void
   relatedIdeas: Idea[]
   draftStorageKey: string
   topics?: string
 }) {
-  const [draft, setDraft] = useState<Idea>(() => {
-    try { const cached = JSON.parse(localStorage.getItem(draftStorageKey) ?? 'null'); return cached?.id === idea.id ? cached : idea } catch { return idea }
+  const [storageKey] = useState(() => {
+    if (preview) return draftStorageKey
+    const alternate = draftStorageKey + ':' + idea.id
+    try {
+      const primary = JSON.parse(localStorage.getItem(draftStorageKey) ?? 'null')
+      return (primary && primary.id !== idea.id) || localStorage.getItem(alternate) ? alternate : draftStorageKey
+    } catch { return alternate }
   })
+  const [draft, setDraft] = useState<Idea>(() => {
+    if (preview) return idea
+    try { const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); return cached?.id === idea.id ? cached : idea } catch { return idea }
+  })
+  const dirty = useRef(isNew && !preview && Boolean(idea.note || idea.title))
   const [draftPersistence, setDraftPersistence] = useState('')
   useEffect(() => {
+    if (preview) return
+    if (JSON.stringify(draft) !== JSON.stringify(idea)) dirty.current = true
+    setDraftPersistence('')
     const timer = setTimeout(() => {
-      if (JSON.stringify(draft) === JSON.stringify(idea)) return
-      try { localStorage.setItem(draftStorageKey, JSON.stringify(draft)); setDraftPersistence('Draft saved on this device.') }
+      if (JSON.stringify(draft) === JSON.stringify(idea) && !dirty.current) return
+      try { writeVerified(storageKey, JSON.stringify(draft)); setDraftPersistence('Draft saved on this device.') }
       catch { setDraftPersistence('Could not save this draft on your device. Keep this window open and free some browser storage.') }
     }, 350)
     return () => clearTimeout(timer)
-  }, [draft, draftStorageKey, idea])
+  }, [draft, storageKey, idea])
   const latestDraft = useRef(draft)
   latestDraft.current = draft
   useEffect(() => {
-    const persist = () => { try { if (JSON.stringify(latestDraft.current) !== JSON.stringify(idea)) localStorage.setItem(draftStorageKey, JSON.stringify(latestDraft.current)) } catch { /* browser storage warning is shown in the editor */ } }
+    const persist = () => { try { if (!preview && dirty.current) writeVerified(storageKey, JSON.stringify(latestDraft.current)) } catch { /* browser storage warning is shown in the editor */ } }
     window.addEventListener('pagehide', persist)
     return () => window.removeEventListener('pagehide', persist)
-  }, [draftStorageKey, idea])
+  }, [storageKey, idea])
   const related = relatedIdeas.filter((item) => item.id !== draft.id && (
     item.tags.some((tag) => draft.tags.includes(tag)) ||
     draft.title.toLowerCase().split(/\W+/).some((word) => word.length > 4 && item.title.toLowerCase().split(/\W+/).includes(word))
@@ -59,9 +80,9 @@ export function IdeaDrawer({
   const closeSafely = () => {
     if (isRecording) { setAiError('Stop your recording before closing.'); return }
     let recovered = false
-    try { recovered = Boolean(localStorage.getItem(draftStorageKey)) } catch { /* fall back to in-memory comparison */ }
+    try { recovered = Boolean(localStorage.getItem(storageKey)) } catch { /* fall back to in-memory comparison */ }
     if ((recovered || JSON.stringify(draft) !== JSON.stringify(idea)) && !window.confirm('Discard unsaved changes to this idea?')) return
-    try { localStorage.removeItem(draftStorageKey) } catch { /* no content is transmitted */ }
+    try { localStorage.removeItem(storageKey); window.dispatchEvent(new Event('loam-workspace-change')) } catch { /* no content is transmitted */ }
     onClose()
   }
 
@@ -76,7 +97,11 @@ export function IdeaDrawer({
   const audioChunksRef = useRef<Blob[]>([])
   const recordingTimerRef = useRef<any>(null)
 
-  useEffect(() => { assistantFeedback(isListening || isRecording ? 'listening' : 'idle'); return () => assistantFeedback('idle') }, [isListening, isRecording])
+  useEffect(() => {
+    if (!isListening && !isRecording) return
+    assistantFeedback('listening')
+    return () => assistantFeedback('idle')
+  }, [isListening, isRecording])
 
   const mounted = useRef(true)
 
@@ -119,7 +144,10 @@ export function IdeaDrawer({
 
       recognition.onstart = () => setIsListening(true)
       recognition.onend = () => setIsListening(false)
-      recognition.onerror = () => setIsListening(false)
+      recognition.onerror = () => {
+        setIsListening(false)
+        setAiError('Speech recognition stopped. Check microphone access or type your notes.')
+      }
 
       recognition.onresult = (event: any) => {
         let transcript = ''
@@ -144,8 +172,10 @@ export function IdeaDrawer({
 
   // 2.2: Voice Recording function
   const startVoiceRecording = async () => {
+    let acquired: MediaStream | undefined
+    setAiError('')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const stream = acquired = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return }
       audioChunksRef.current = []
       const recorder = new MediaRecorder(stream)
@@ -158,7 +188,8 @@ export function IdeaDrawer({
       recorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType })
         const reader = new FileReader()
-        reader.onloadend = () => {
+        reader.onerror = () => setAiError('Could not read the recording. Please record it again.')
+        reader.onload = () => {
           const base64Audio = reader.result as string
           setDraft((prev) => ({
             ...prev,
@@ -187,6 +218,7 @@ export function IdeaDrawer({
         setRecordingSeconds((sec) => sec + 1)
       }, 1000)
     } catch {
+      acquired?.getTracks().forEach(track => track.stop())
       setAiError('LOAM could not access your microphone. Check microphone permission in your browser settings, then try recording again.')
     }
   }
@@ -205,6 +237,8 @@ export function IdeaDrawer({
   useEffect(() => () => aiRequest.current?.abort(), [])
   const [aiPending, setAiPending] = useState(false)
   const [aiError, setAiError] = useState('')
+  useEffect(() => { if (aiError) assistantFeedback('error') }, [aiError])
+  const activity = isRecording || isListening ? 'listening' : aiPending ? 'thinking' : assistantState
   const generateScript = async () => {
     if (!draft.title.trim() || aiPending) return
     aiRequest.current = new AbortController()
@@ -219,6 +253,8 @@ export function IdeaDrawer({
         draft.transcript && 'Original transcript: ' + draft.transcript,
       ].filter(Boolean).join('\n')
       const script = await requestAi('script', input, aiRequest.current.signal)
+      if (!mounted.current) return
+      if (latestDraft.current.script?.trim() && !window.confirm('Replace the current script with the generated version?')) return
       setDraft((current) => ({ ...current, script, duration: '0:30' }))
     } catch (failure) {
       setAiError(failure instanceof Error ? failure.message : 'Could not create a script.')
@@ -229,7 +265,7 @@ export function IdeaDrawer({
 
 
   return (
-    <Modal label={isNew ? "New idea" : "Edit idea"} className="loam-modal loam-drawer" onClose={closeSafely}>
+    <Modal preview={preview} label={isNew ? "New idea" : "Edit idea"} className="loam-modal loam-drawer" onClose={closeSafely}>
       <div className="flex min-h-full flex-col">
         <header className="px-page-margin py-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between">
           <button
@@ -240,6 +276,9 @@ export function IdeaDrawer({
           >
             <Icon name="close" className="text-title-lg" />
           </button>
+          {!preview && !['idle', 'greeting'].includes(activity) && <span className="loam-editor-avatar" data-state={activity} data-animate={animate} role="status" aria-label={activity}>
+            <AssistantAvatar state={activity} />
+          </span>}
           <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-primary/30 text-light-primary dark:text-dark-primary">
             {draft.status.toUpperCase()}
           </span>
@@ -254,12 +293,15 @@ export function IdeaDrawer({
         </header>
 
         <div className="p-page-margin flex flex-col gap-gutter-lg flex-1">
+          {saveError && <p role="alert">{saveError}</p>}
+          {assistantState === 'offline' && <p role="status">Offline. Reconnect to generate a script.</p>}
           {draftPersistence && <p role="status" className="loam-muted">{draftPersistence}</p>}
           {aiError && <p role="alert">{aiError}</p>}
+          <div data-tour={preview ? "methods" : undefined} className={preview ? undefined : "contents"}>
           <input
             className="w-full font-headline text-display-lg-mobile bg-transparent border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs outline-none text-light-on-surface dark:text-dark-on-surface"
             aria-label="Idea title"
-            placeholder="Optional title. A rough thought is enough."
+            placeholder={preview ? "Idea title" : "Optional title. A rough thought is enough."}
             maxLength={200}
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
@@ -303,6 +345,7 @@ export function IdeaDrawer({
                 <button
                   type="button"
                   className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface"
+                  autoFocus={focusVoice && !preview} data-voice={focusVoice}
                   onClick={startVoiceRecording}
                 >
                   <Icon name="fiber_manual_record" className="text-[17px]" />
@@ -334,6 +377,7 @@ export function IdeaDrawer({
             )}
           </div>
 
+          </div>
           {/* Drawer Tabs */}
           <div className="flex gap-gutter-lg border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs">
             <button
@@ -421,7 +465,7 @@ export function IdeaDrawer({
                   <button
                     type="button"
                     className="text-light-error dark:text-dark-error text-body-sm font-label"
-                    onClick={() => onDelete(draft.id)}
+                    onClick={() => onDelete(draft)}
                   >
                     Move to Trash
                   </button>
@@ -435,7 +479,7 @@ export function IdeaDrawer({
                 type="button"
                 className="tap-feedback rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-md flex items-center gap-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container text-left"
                 onClick={generateScript}
-                disabled={!aiAvailable || aiPending || !draft.title.trim()}
+                disabled={!aiAvailable || aiPending || assistantState === 'offline' || !draft.title.trim()}
               >
                 <Icon name="edit_note" className="text-title-lg text-light-primary dark:text-dark-primary" />
                 <div className="flex flex-col">
@@ -446,7 +490,7 @@ export function IdeaDrawer({
                 </div>
               </button>
 
-              {aiError && <p role="alert">{aiError}</p>}
+
               <div className="loam-development">
                 <p>Choose how to develop this idea</p>
                 <div>

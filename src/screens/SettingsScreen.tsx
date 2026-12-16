@@ -1,3 +1,5 @@
+import { Sun, Moon, Monitor } from 'lucide-react'
+import { InstallLoam } from '../components/InstallLoam'
 import { ProfileNameForm } from '../components/ProfileNameForm'
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
@@ -9,6 +11,7 @@ Profile
 
 
 export function SettingsScreen({
+  onReplay,
   onSaveName,
   profile,
   setProfile,
@@ -17,6 +20,7 @@ export function SettingsScreen({
   onExitToLanding,
   onDeleteAccount,
 }: {
+  onReplay: () => void
   onSaveName: (name: string) => Promise<void>
   profile: Profile
   setProfile: React.Dispatch<React.SetStateAction<Profile>>
@@ -73,14 +77,13 @@ export function SettingsScreen({
       <section className="loam-tile loam-preferences" aria-label="Appearance">
         <h2 className="text-title-md">Appearance</h2>
 
-        <div className="loam-settings-row"><label htmlFor="theme-mode">Theme</label>
-          <select id="theme-mode" className="loam-theme-select" value={profile.themeMode ?? (profile.dark ? 'dark' : 'light')} onChange={(event) => {
-            const mode = event.target.value
-            if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return
-            setProfile((current) => ({ ...current, themeMode: mode, dark: mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark' }))
-          }}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+        <div id="theme-mode" role="group" aria-label="Theme">
+          {([['light','Light',Sun],['dark','Dark',Moon],['system','System',Monitor]] as const).map(([mode,label,Symbol]) =>
+            <button type="button" key={mode} aria-pressed={(profile.themeMode ?? (profile.dark ? 'dark' : 'light')) === mode}
+              onClick={() => setProfile(current => ({ ...current, themeMode:mode, dark:mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark' }))}>
+              <Symbol size={20}/>{label}
+            </button>)}
         </div>
-
         <div className="loam-settings-row"><span>Assistant animations</span><button type="button" className="loam-switch" role="switch" aria-label="Assistant animations" aria-checked={profile.assistantAnimations !== false} onClick={() => setProfile((current) => ({ ...current, assistantAnimations: current.assistantAnimations === false }))}><span /></button></div>
         <div className="loam-settings-row"><span>Studio accent</span>
         <div className="loam-accent-options">
@@ -110,8 +113,8 @@ export function SettingsScreen({
         <label>Studio name<input type="text" maxLength={80} placeholder={profile.name ? `${profile.name}'s studio` : 'Your studio'} value={profile.studioName ?? ''}
           onChange={(event) => setProfile((current) => ({ ...current, studioName: event.target.value }))} /></label>
 
-        {([{ key: 'morningNudge', label: 'Weekly progress', checked: profile.morningNudge },
-          { key: 'showStreak', label: 'Publishing streak', checked: profile.showStreak !== false },
+        {([{ key: 'morningNudge', label: 'Show streak in summary', checked: profile.morningNudge },
+          { key: 'showStreak', label: 'Publishing Rhythm', checked: profile.showStreak !== false },
           { key: 'resurfaceSeeds', label: 'Resurfaced ideas', checked: profile.resurfaceSeeds }] as const).map(({ key, label, checked }) =>
           <div className="loam-screen-header" key={key}><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={checked}
             className="loam-switch" onClick={() => setProfile((current) => ({ ...current, [key]: !checked }))}><span /></button></div>)}
@@ -127,11 +130,16 @@ export function SettingsScreen({
         <div className="loam-topic-add"><input id="new-topic" value={newTopic} maxLength={60} placeholder="Add a topic" onChange={(event) => setNewTopic(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTopic() } }} /><button type="button" className="loam-icon-button" aria-label="Add topic" disabled={!newTopic.trim()} onClick={addTopic}><Icon name="add" /></button></div>
         </div>
       </section>
+      <section className="loam-tile rhythm-card">
+        <h2>Studio tour</h2>
+        <button type="button" className="loam-inverse-button" onClick={onReplay}>Replay studio tour</button>
+      </section>
+      <InstallLoam settings />
       {email && <section className="rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container/85 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-3">
         <div className="flex flex-col gap-gutter-xs">
           <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Account</h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Your drafts are stored in this browser.
+            Drafts use this browser’s storage. Keep a copy of important work.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
@@ -152,7 +160,7 @@ export function SettingsScreen({
         <Modal label="Delete your account" className="loam-modal" onClose={() => { if (!deleting) setConfirmDelete(false) }}>
           <div className="grid gap-4">
             <h2 className="text-headline-md">Delete your account?</h2>
-            <p>This permanently deletes your Loam account and its workspace on this device.</p>
+            <p>This permanently deletes your Loam account, its synced workspace and its copy on this device.</p>
             {deleteError && <p role="alert">{deleteError}</p>}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="loam-inverse-button" disabled={deleting} onClick={() => { setDeleteError(''); setConfirmDelete(false) }}>Cancel</button>

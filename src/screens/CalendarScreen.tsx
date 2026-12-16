@@ -8,8 +8,9 @@ import { getEventUrgency, getUrgencyBadge, localDate } from '../lib/planning'
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function CalendarScreen({
-  ideas, onSelectIdea, onScheduleIdea, onSwipeComplete, onSwipeDelete,
+  ideas, onCapture, onSelectIdea, onScheduleIdea, onSwipeComplete, onSwipeDelete,
 }: {
+  onCapture: () => void
   ideas: Idea[]
   onSelectIdea: (idea: Idea) => void
   onScheduleIdea: (date: string, ideaOrNew: string | { title: string; note: string; time: string }) => void
@@ -29,7 +30,7 @@ export function CalendarScreen({
 
   return (
     <>
-      <header className="loam-screen-header"><h1>Calendar</h1></header>
+      <header className="loam-screen-header"><h1>Calendar</h1><button type="button" className="loam-primary-button" onClick={onCapture} aria-label="Capture a new idea">+ Capture</button></header>
       <section className="loam-tile loam-calendar-panel" aria-label="Publishing calendar">
         <div className="loam-screen-header">
           <h2 className="text-title-md" aria-live="polite">{monthName}</h2>

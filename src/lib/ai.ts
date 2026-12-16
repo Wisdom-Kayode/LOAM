@@ -1,25 +1,33 @@
+import { reportFailure } from './recovery'
 import { assistantFeedback, friendlyError } from './feedback'
-import { FunctionsHttpError } from '@supabase/supabase-js'
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 async function performAiRequest(feature: 'brainstorm' | 'script', input: string, signal?: AbortSignal) {
   if (!supabase) throw new Error('AI is unavailable on this installation.')
   if (input.length > 4000) throw new Error('Shorten your request to 4,000 characters.')
   const { data: { session } } = await supabase.auth.getSession()
+  signal?.throwIfAborted()
   if (!session) throw new Error('Sign in to use the AI helper.')
 
   const body = { feature, input }
   let result = await supabase.functions.invoke<{ text: string }>('ai-chat', { body, timeout: 35000, signal })
   if (result.error instanceof FunctionsHttpError && result.error.context.status === 401) {
+    signal?.throwIfAborted()
     const refreshed = await supabase.auth.refreshSession()
+    signal?.throwIfAborted()
     if (refreshed.data.session) result = await supabase.functions.invoke('ai-chat', { body, timeout: 35000, signal })
     if (!refreshed.data.session || (result.error instanceof FunctionsHttpError && result.error.context.status === 401)) {
       await supabase.auth.signOut({ scope: 'local' })
       throw new Error('Your session expired. Sign in again.')
     }
   }
+  if (result.error instanceof FunctionsFetchError) {
+    throw new Error('AI is unavailable. Check your connection or try again later.')
+  }
   if (result.error instanceof FunctionsHttpError) {
     const response = result.error.context
+    if (response.status === 404) throw new Error('AI is unavailable on this installation. Try again later.')
     if (response.status === 429) {
       const detail = await response.json().catch(() => null)
       if (typeof detail?.reset_at === 'string') {
@@ -43,13 +51,26 @@ export async function requestAi(feature: 'brainstorm' | 'script', input: string,
   if (inFlight) throw new Error('Your assistant is already working. Wait for the current response, then try again.')
   inFlight = true
   assistantFeedback('thinking')
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  const timer = setTimeout(abort, 40000)
+  signal?.addEventListener('abort', abort, { once: true })
   try {
-    const text = await performAiRequest(feature, input, signal)
+    const stopped = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(new DOMException('Request stopped', 'AbortError')), { once: true })
+    })
+    if (signal?.aborted) abort()
+    const text = await Promise.race([performAiRequest(feature, input, controller.signal), stopped])
     assistantFeedback('responding')
     return text
   } catch (error) {
+    reportFailure('assistant-request', error)
     assistantFeedback('error')
     const safe = error instanceof Error && /^(Shorten your request|Sign in|Your session expired|Daily AI limit|Too many requests|Loam AI is resting|AI is unavailable)/.test(error.message)
     throw new Error(safe ? error.message : friendlyError(error, 'Your AI assistant could not respond right now. Your input is still here. Please try again.'))
-  } finally { inFlight = false }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+    inFlight = false
+  }
 }

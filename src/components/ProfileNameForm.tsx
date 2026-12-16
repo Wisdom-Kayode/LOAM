@@ -15,7 +15,7 @@ export function ProfileNameForm({ name, onSave }: { name: string; onSave: (name:
       setValue(trimmed)
       setMessage('Display name saved.')
     } catch {
-      setMessage('Could not save your name. Check your connection and try again.')
+      setMessage('Could not save your name. Check your connection and browser storage, then try again.')
     } finally {
       setPending(false)
     }

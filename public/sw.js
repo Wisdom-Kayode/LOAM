@@ -1,9 +1,9 @@
 const files = /* precache */ []
-const cachePrefix = 'loam-offline-'
-const cacheName = cachePrefix + files.filter((file) => file.startsWith('./assets/')).join('|')
+const cachePrefix = 'loam-offline-' + self.registration.scope + '|'
+const cacheName = cachePrefix + '/* version */'
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files)))
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => new Request(new URL(file, self.location.href), { cache: 'reload' })))))
 })
 
 self.addEventListener('activate', (event) => {
@@ -25,6 +25,8 @@ self.addEventListener('fetch', (event) => {
         return (await cache.match('./index.html')) || Response.error()
       }
     }
-    return (await cache.match(request)) || fetch(request)
+    // Only the build's public static files are stored here. Module requests can
+    // carry a different Origin header from precache fetches on Vary: Origin hosts.
+    return (await cache.match(request, { ignoreVary: true })) || fetch(request)
   }))
 })
