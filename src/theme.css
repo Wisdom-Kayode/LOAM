@@ -1,0 +1,50 @@
+/* Keep stored accent IDs compatible with existing synced profiles. */
+:root, :root[data-accent="sage"] {
+  --studio-accent: #38734e;
+  --studio-highlight: #7ec496;
+}
+:root[data-accent="terracotta"] {
+  --studio-accent: #256d6a;
+  --studio-highlight: #75c8c3;
+}
+:root[data-accent="slate"] {
+  --studio-accent: #365e92;
+  --studio-highlight: #8ab6e8;
+}
+:root[data-accent="ochre"] {
+  --studio-accent: #635582;
+  --studio-highlight: #baa9e0;
+}
+:root[data-theme], :root[data-accent] {
+  --loam-feature: var(--studio-accent);
+  --loam-amber: var(--studio-highlight);
+  --loam-focus: var(--studio-accent);
+  --studio-ink: var(--studio-accent);
+  --studio-tint: color-mix(in srgb, var(--studio-highlight) 36%, var(--surface));
+}
+:root[data-theme="dark"] {
+  --studio-ink: var(--studio-highlight);
+}
+.loam-studio, .loam-entry {
+  background-image: radial-gradient(ellipse at 100% 30%, var(--studio-tint), transparent 45%),
+    radial-gradient(ellipse at 0% 90%, color-mix(in srgb, var(--studio-highlight) 24%, var(--surface)), transparent 48%);
+}
+.loam-studio .loam-today-feature {
+  background: linear-gradient(125deg, var(--studio-tint), color-mix(in srgb, var(--studio-highlight) 52%, var(--surface)));
+  color: var(--fg);
+}
+.loam-studio .loam-navigation button[aria-current="page"] {
+  color: var(--studio-ink);
+}
+.loam-navigation::before, .loam-user-circle {
+  background: var(--studio-tint);
+}
+.loam-user-circle { color: var(--studio-ink); }
+.loam-auth-page .loam-auth-submit {
+  background: var(--studio-accent);
+}
+.loam-drawer, .loam-chat {
+  --color-light-primary: var(--studio-ink);
+  --color-light-primary-container: var(--studio-tint);
+  --color-light-on-primary-container: var(--fg);
+}

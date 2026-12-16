@@ -6,6 +6,7 @@ import { LoamLogo } from './components/LoamLogo'
 import { Turnstile } from './components/Turnstile'
 import { contactEmail, turnstileSiteKey } from './lib/publicConfig'
 import { supabase } from './lib/supabase'
+import { isAppleMobile, isInstalledApp } from './lib/displayMode'
 
 export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: {
   onResumeLocal?: () => void
@@ -19,6 +20,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   const [emailValue, setEmailValue] = useState('')
   const [googleStatus, setGoogleStatus] = useState<'checking' | 'enabled' | 'unavailable' | 'failed'>(() => supabase ? 'checking' : 'unavailable')
   const googleEnabled = googleStatus === 'enabled'
+  const appleHomeScreen = isAppleMobile() && isInstalledApp()
   useEffect(() => {
     const url = import.meta.env.VITE_SUPABASE_URL
     const apikey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -66,7 +68,13 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
     if (!supabase) { setMessage('Google sign-in is unavailable because account access has not been configured. Please try again after setup.'); return }
     setPending(true); setMessage(''); setMessageSuccess(false)
     try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href } })
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href,
+          queryParams: appleHomeScreen ? { prompt: 'select_account' } : undefined,
+        },
+      })
       if (error) throw error
     } catch { setMessage('Google sign-in could not start. Try email sign-in or try again later.') }
     finally { setPending(false) }
@@ -146,6 +154,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
       {!reset && googleEnabled && <><div className="loam-auth-divider"><span />or continue with<span /></div>
         <button type="button" className="loam-google-button" disabled={pending} onClick={googleSignIn}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button></>}
       {!reset && googleStatus === 'checking' && <p className="account-help" role="status">Checking Google sign-in…</p>}
+      {!reset && !create && appleHomeScreen && <p className="account-help">Sign in with the same Google account you used in Safari. If Google asks for your email, enter that account’s address to load your saved work.</p>}
       {!reset && googleStatus === 'failed' && <p className="account-help" role="status">Could not check Google sign-in. Use email or reload to try again.</p>}
       {!reset && googleStatus === 'unavailable' && <details className="account-help">
         <summary>Google sign-in is unavailable</summary>

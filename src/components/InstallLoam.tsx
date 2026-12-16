@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { isAppleMobile, isInstalledApp } from '../lib/displayMode'
 
 type InstallEvent = Event & {
   prompt(): Promise<void>
@@ -41,12 +42,10 @@ window.addEventListener('storage', event => {
   update()
 })
 function available() {
-  if (!window.isSecureContext || window.top !== window || installed || mode.matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone) return ''
+  if (!window.isSecureContext || window.top !== window || installed || isInstalledApp()) return ''
   if (deferred) return 'native'
   const ua = navigator.userAgent
-  const appleMobile = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  if (appleMobile && /Version\/.+Safari\//.test(ua)) return 'ios'
+  if (isAppleMobile() && /Version\/.+Safari\//.test(ua)) return 'ios'
   if (/Macintosh/.test(ua) && /Version\/(1[7-9]|[2-9]\d).*Safari\//.test(ua)) return 'mac'
   if (/Android.*Firefox\//.test(ua)) return 'firefox'
   return ''
@@ -74,9 +73,14 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
       <h2>Take LOAM with you</h2>
     </div>
     <p>Add LOAM to your home screen for quicker access whenever inspiration strikes.</p>
-    {instructions && kind !== 'native' ? <p role="status">{kind === 'ios'
-      ? 'In Safari, tap Share, then Add to Home Screen. Enable Open as Web App if shown, then tap Add.'
-      : kind === 'mac' ? 'In Safari on macOS Sonoma or later, choose File → Add to Dock, then Add.'
+    {kind === 'ios' ? <>
+      <ol className="list-decimal pl-5">
+        <li>Tap <strong>Share</strong> in Safari.</li>
+        <li>Choose <strong>Add to Home Screen</strong>.</li>
+        <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+      </ol>
+      <p>When you first open LOAM from your Home Screen, sign in with the same account to load your synced work.</p>
+    </> : instructions && kind !== 'native' ? <p role="status">{kind === 'mac' ? 'In Safari on macOS Sonoma or later, choose File → Add to Dock, then Add.'
       : 'In Firefox, open the browser menu and choose Install or Add to Home screen. Confirm in the browser.'}</p>
       : <button className="loam-primary-button" type="button" onClick={install}>{kind === 'native' ? 'Install LOAM' : 'How to install LOAM'}</button>}
     {!settings && <button className="loam-text-button" type="button" onClick={dismiss}>Not now</button>}

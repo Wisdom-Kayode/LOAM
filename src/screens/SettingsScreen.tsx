@@ -43,10 +43,10 @@ export function SettingsScreen({
     setNewTopic('')
   }
   const accents: { id: AccentChoice; label: string; swatchClass: string }[] = [
-    { id: 'sage', label: 'Green', swatchClass: 'bg-[#60c65a]' },
-    { id: 'terracotta', label: 'Clay', swatchClass: 'bg-accent-terracotta' },
-    { id: 'slate', label: 'Slate', swatchClass: 'bg-[#4A5568]' },
-    { id: 'ochre', label: 'Ochre', swatchClass: 'bg-accent-ochre' },
+    { id: 'sage', label: 'Fern', swatchClass: 'bg-[#38734e]' },
+    { id: 'terracotta', label: 'Lagoon', swatchClass: 'bg-[#256d6a]' },
+    { id: 'slate', label: 'Sky', swatchClass: 'bg-[#365e92]' },
+    { id: 'ochre', label: 'Iris', swatchClass: 'bg-[#635582]' },
   ]
 
   return (
@@ -146,7 +146,7 @@ export function SettingsScreen({
           <button
             type="button"
             onClick={onExitToLanding}
-            className="flex-1 tap-feedback py-2.5 px-4 rounded-full bg-[#6b4226] dark:bg-[#f0a04b] text-white dark:text-[#1c1511] font-semibold text-xs flex items-center justify-center gap-2 hover:bg-[#56331d] transition-colors"
+            className="loam-primary-button flex-1 flex items-center justify-center gap-2"
           >
             <Icon name="public" className="text-sm" />
             <span>{email ? 'Sign out' : 'Close local studio'}</span>

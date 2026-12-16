@@ -4,6 +4,7 @@ import { assistantFeedback, type AssistantState } from '../lib/feedback'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 import { requestAi } from '../lib/ai'
+import './IdeaDrawer.css'
 import { useEffect,useRef,useState } from 'react'
 import type {
 Idea,
@@ -295,7 +296,7 @@ export function IdeaDrawer({
         <div className="p-page-margin flex flex-col gap-gutter-lg flex-1">
           {saveError && <p role="alert">{saveError}</p>}
           {assistantState === 'offline' && <p role="status">Offline. Reconnect to generate a script.</p>}
-          {draftPersistence && <p role="status" className="loam-muted">{draftPersistence}</p>}
+          {!preview && <p role="status" className="loam-muted loam-draft-status">{draftPersistence}</p>}
           {aiError && <p role="alert">{aiError}</p>}
           <div data-tour={preview ? "methods" : undefined} className={preview ? undefined : "contents"}>
           <input
@@ -410,7 +411,7 @@ export function IdeaDrawer({
                   Notes
                 </span>
                 <textarea
-                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
                   rows={4}
                   placeholder="Capture the details before they disappear..."
                   value={draft.note}
