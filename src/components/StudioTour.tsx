@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AssistantAvatar } from './AssistantAvatar'
+import { ProfileNameForm } from './ProfileNameForm'
 import type { AssistantState } from '../lib/feedback'
 
 const speech = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
@@ -19,10 +20,11 @@ const steps: [string, string, string, AssistantState][] = [
   ['Settings', '[aria-label="Open Settings"]', "You can make LOAM feel more like you in Settings. That's it. Let's create something!", 'success'],
 ]
 
-export function StudioTour({ step, move, exit }: {
+export function StudioTour({ step, move, exit, onSaveName }: {
   step: number
   move: (step: number) => void
   exit: (finished: boolean) => void
+  onSaveName?: (name: string) => Promise<void>
 }) {
   const [title, selector, text, expression] = steps[step]
   const dialog = useRef<HTMLDialogElement>(null)
@@ -105,6 +107,7 @@ export function StudioTour({ step, move, exit }: {
         <button type="button" onClick={() => exit(false)}>Skip</button>
       </header>
       <p aria-live="polite">{waiting ? missing ? 'This area is unavailable. You can continue or replay the tour in Settings.' : 'Opening this part of your studio…' : text}</p>
+      {step === 0 && onSaveName && <ProfileNameForm name="" onSave={onSaveName} />}
       <footer>
         {step > 0 && <button type="button" onClick={() => move(step - 1)}>Back</button>}
         <button type="button" className="loam-primary-button" disabled={waiting && !missing}

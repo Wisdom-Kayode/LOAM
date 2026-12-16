@@ -13,7 +13,6 @@ import { finishLaunch } from './SplashScreen'
 import { useConnectivity } from './lib/connectivity'
 import type { AssistantState } from './lib/feedback'
 import { LoamLogo } from './components/LoamLogo'
-import { ProfileNameForm } from './components/ProfileNameForm'
 import { Icon } from './components/Icon'
 import { Suspense, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -180,7 +179,6 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
       goalHistory: clean.goalHistory ?? { [localDate(weekStart())]: weeklyGoal },
       name: typeof accountName === 'string' ? accountName.trim().slice(0, 60) : clean.name }
   })
-  const [namePromptDismissed, setNamePromptDismissed] = useState(false)
   const saveName = async (name: string) => {
     if (email) {
       if (!supabase) throw new Error('Account unavailable')
@@ -542,11 +540,6 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
           <button type="button" className="loam-inverse-button" onClick={()=>setConfirmImport(false)}>Cancel</button>
         </Modal>}
         {storageError && <p className="loam-tile" role="alert">Browser storage is unavailable or some records could not be read. Copy unsaved changes before reloading. Check browser storage and try again.</p>}
-        {tour === null && !profile.name && !namePromptDismissed && <section className="loam-tile loam-name-prompt">
-          <h2 className="text-title-md">Make this studio yours</h2>
-          <ProfileNameForm name={profile.name} onSave={saveName} />
-          <button type="button" className="loam-text-button" onClick={() => setNamePromptDismissed(true)}>Maybe later</button>
-        </section>}
         <ErrorBoundary resetKey={showSettings ? 'settings' : showTrash ? 'trash' : activeTab}><Suspense fallback={<ScreenSkeleton variant={showSettings ? 'settings' : showTrash ? 'trash' : activeTab === 'calendar' ? 'calendar' : 'rhythm'} />}>
         {blocked.current.has(showSettings ? 'profile' : 'ideas') ? (
           <section className="loam-tile loam-recovery" role="alert">
@@ -733,7 +726,8 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
           draftStorageKey={prefix + ":editing-draft"}
         />
       </Suspense></ErrorBoundary>)}
-      {tour !== null && <StudioTour key={tour} step={tour} move={setTour} exit={exitTour} />}
+      {tour !== null && <StudioTour key={tour} step={tour} move={setTour} exit={exitTour}
+        onSaveName={profile.name ? undefined : saveName} />}
     </div>
   )
 }

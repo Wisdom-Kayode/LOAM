@@ -83,6 +83,23 @@ test('configured authentication sends reset email and enters the workspace after
   await expect(page).not.toHaveURL(/entry=/)
 })
 
+test('Google shows a checking state until provider discovery finishes', async ({ page }) => {
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  await page.route('**/auth/v1/settings', async route => {
+    await pending
+    await route.fulfill({ json: { external: { google: true } } })
+  })
+  try {
+    await page.goto('/?entry=login')
+    await expect(page.getByText('Checking Google sign-in…')).toBeVisible()
+    await expect(page.getByText('Google sign-in is unavailable')).toHaveCount(0)
+  } finally {
+    finish()
+  }
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+})
+
 test('Google guidance preserves the email and only offers an existing local studio',async({page})=>{
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{external:{google:false}}}))
   await page.goto('/?entry=login')
