@@ -2,7 +2,7 @@
 
 This branch contains a separate Flutter app for reviewing LOAM's mobile layout, navigation, theming, and typed idea capture on Android and iOS. It uses the official LOAM logos and isolated sample content. Preview ideas reset when the process restarts.
 
-Use an installed stable Flutter SDK. For a simulator or development device, generate platform runners once from this directory.
+Use Flutter 3.44.0, the SDK version used by branch CI. For a simulator or development device, generate platform runners once from this directory.
 
 ```sh
 flutter create --platforms=android,ios,web --project-name loam_mobile .

@@ -176,7 +176,7 @@ test('browser MediaRecorder captures synthetic audio and speech events populate 
     await page.getByRole('button',{name:'Save',exact:true}).click()
     await page.reload()
     await page.getByRole('button',{name:'Idea bank',exact:true}).click()
-    await expect(page.getByLabel('Idea recording')).toHaveAttribute('src',/^data:audio\//)
+    await expect(page.getByRole('group',{name:'Voice recording'}).locator('audio')).toHaveAttribute('src',/^data:audio\//)
     expect(errors).toEqual([])
   } finally {await browser.close()}
 })
