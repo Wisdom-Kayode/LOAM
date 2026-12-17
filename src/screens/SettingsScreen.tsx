@@ -84,6 +84,10 @@ export function SettingsScreen({
               <Symbol size={20}/>{label}
             </button>)}
         </div>
+        {/SamsungBrowser\//.test(navigator.userAgent) && <details className="loam-muted text-sm">
+          <summary>Colors look different in Samsung Internet?</summary>
+          <p>In Samsung Internet, open Settings → Webpage view and scrolling → Dark mode. Turn off “Force Dark mode for web content” so LOAM can use the theme you select.</p>
+        </details>}
         <div className="loam-settings-row"><span>Assistant animations</span><button type="button" className="loam-switch" role="switch" aria-label="Assistant animations" aria-checked={profile.assistantAnimations !== false} onClick={() => setProfile((current) => ({ ...current, assistantAnimations: current.assistantAnimations === false }))}><span /></button></div>
         <div className="loam-settings-row"><span>Studio accent</span>
         <div className="loam-accent-options">

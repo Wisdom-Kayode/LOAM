@@ -39,3 +39,39 @@ test('Android uses the same palettes for explicit and system themes', async ({ p
   await page.emulateMedia({ colorScheme: 'dark' })
   expect(await appearance('dark')).toEqual(dark)
 })
+
+test('Samsung Home Screen launch advertises both schemes and follows the device theme', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    ...devices['Pixel 7'], baseURL, colorScheme: 'dark',
+    userAgent: devices['Pixel 7'].userAgent.replace('Chrome/', 'SamsungBrowser/29.0 Chrome/'),
+  })
+  try {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('loam-v1:local-open', 'true')
+      const matchMedia = window.matchMedia.bind(window)
+      window.matchMedia = query => {
+        const result = matchMedia(query)
+        if (query.includes('display-mode: standalone')) {
+          Object.defineProperty(result, 'matches', { value: true })
+        }
+        return result
+      }
+    })
+    await page.goto('/#settings')
+    const theme = page.getByRole('group', { name: 'Theme' })
+    await theme.getByRole('button', { name: 'Light', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark')
+    await theme.getByRole('button', { name: 'System', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  } finally {
+    await context.close()
+  }
+})

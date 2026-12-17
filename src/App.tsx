@@ -41,7 +41,9 @@ function applyDocumentTheme(dark: boolean) {
   const theme = dark ? 'dark' : 'light'
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.dataset.theme = theme
-  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', 'only ' + theme)
+  // Samsung uses the advertised pair to recognize a site with its own dark palette.
+  const supportedSchemes = /SamsungBrowser\//.test(navigator.userAgent) ? 'light dark' : 'only ' + theme
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', supportedSchemes)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111b25' : '#f4f7ff')
 }
 
