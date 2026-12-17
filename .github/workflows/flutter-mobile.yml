@@ -26,11 +26,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter create --platforms=android --project-name loam_mobile .
+      - run: flutter create --empty --platforms=android --project-name loam_mobile .
       - run: python3 tool/configure_mobile.py
-      - run: flutter build apk --debug --dart-define-from-file=loam.public.json
+      - run: flutter build apk --profile --dart-define-from-file=loam.public.json
       - uses: actions/upload-artifact@v4
         with:
-          name: loam-android-preview
-          path: flutter_mobile/build/app/outputs/flutter-apk/app-debug.apk
+          name: loam-android-profile
+          path: flutter_mobile/build/app/outputs/flutter-apk/app-profile.apk
           if-no-files-found: error

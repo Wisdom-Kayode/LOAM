@@ -38,15 +38,16 @@ void main() {
       };
       var revision = 5;
       final writes = <Json>[];
-      http.Response json(Object value, [int status = 200]) => http.Response(
-        jsonEncode(value),
-        status,
-        headers: {'content-type': 'application/json'},
-      );
       final client = SupabaseClient(
         'https://unit.example.invalid',
         'public-test-key',
         httpClient: MockClient((request) async {
+          http.Response json(Object value) => http.Response(
+            jsonEncode(value),
+            200,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
           if (request.url.path.endsWith('/token')) {
             return json({
               'access_token': 'e30.$encoded.test',

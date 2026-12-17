@@ -1,6 +1,6 @@
 # LOAM Flutter mobile preview
 
-The Flutter app lives on a separate branch. It uses the existing Supabase workspace and Padi function without database changes. Only the public client key is bundled. Users still authenticate and the database enforces workspace ownership. The Android Actions artifact is a debug build for testing.
+The Flutter app lives on a separate branch. It uses the existing Supabase workspace and Padi function without database changes. Only the public client key is bundled. Users still authenticate and the database enforces workspace ownership. The Android Actions artifact is a profile build for device testing.
 
 ## Run on a device
 
