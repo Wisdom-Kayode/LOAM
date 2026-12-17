@@ -60,6 +60,7 @@ class _AccountGateState extends State<AccountGate> {
         OAuthProvider.google,
         redirectTo: 'app.loamstudio://auth-callback',
         queryParams: {'prompt': 'select_account'},
+        authScreenLaunchMode: LaunchMode.externalApplication,
       );
       if (!opened && mounted)
         setState(() => _feedback = 'Couldn’t open Google sign-in. Try again.');
@@ -126,6 +127,13 @@ class _AccountGateState extends State<AccountGate> {
                       OutlinedButton(
                         onPressed: _busy ? null : _google,
                         child: const Text('Continue with Google'),
+                      ),
+                    if (snapshot.hasError && _feedback == null)
+                      const Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Google sign-in couldn’t finish. Try again from LOAM.',
+                        ),
                       ),
                     if (_feedback != null)
                       Semantics(liveRegion: true, child: Text(_feedback!)),

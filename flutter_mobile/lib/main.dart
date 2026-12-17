@@ -19,6 +19,7 @@ Future<void> main() async {
       url: url,
       publishableKey: publicKey,
       authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.pkce,
         localStorage: SecureSessionStorage(),
       ),
     );

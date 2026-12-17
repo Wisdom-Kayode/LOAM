@@ -13,10 +13,12 @@ flutter pub get
 flutter analyze
 flutter test
 flutter devices
-flutter run --profile --dart-define-from-file=loam.public.json
+flutter run --profile --dart-define-from-file=loam.public.json --dart-define=LOAM_ENABLE_GOOGLE=true
 ```
 
-The app supports existing email and password accounts. Google is opt-in for a test build. Before building with `--dart-define=LOAM_ENABLE_GOOGLE=true`, an administrator must allow the exact `app.loamstudio://auth-callback` URL in the Supabase project used for testing. Keep the existing web callback enabled. The current branch does not alter the hosted OAuth configuration.
+The preview supports existing email/password and Google accounts. Android CI enables Google. The exact callback app.loamstudio://auth-callback is allowlisted alongside the existing web callback. Google opens in the system browser and uses PKCE to return to the preview.
+
+For iPhone, open ios/Runner.xcworkspace in Xcode on a Mac. Select a signing team and a unique bundle identifier, then select your iPhone as the run destination. Run the command above from the same Mac to include the Google build setting. The native callback scheme remains app.loamstudio even if your bundle identifier differs.
 
 ## Device acceptance
 

@@ -28,7 +28,7 @@ jobs:
       - run: flutter test
       - run: flutter create --empty --platforms=android --project-name loam_mobile .
       - run: python3 tool/configure_mobile.py
-      - run: flutter build apk --profile --dart-define-from-file=loam.public.json
+      - run: flutter build apk --profile --dart-define-from-file=loam.public.json --dart-define=LOAM_ENABLE_GOOGLE=true
       - uses: actions/upload-artifact@v4
         with:
           name: loam-android-profile
