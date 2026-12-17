@@ -115,6 +115,15 @@ async function reconcile(local:Snapshot, remote:Snapshot, base?:Marks):Promise<S
       const path=kind+'/'+id
       if(l && r){
         const item=merge(path,l,r)
+        if ('rhythmWork' in l && 'rhythmWork' in r) {
+          const first = l.rhythmWork as Idea['rhythmWork']
+          const second = r.rhythmWork as Idea['rhythmWork']
+          if (first && second) Object.assign(item, { rhythmWork: {
+            days: [...new Set([...first.days, ...second.days])].sort(),
+            signatures: [...new Set([...first.signatures, ...second.signatures])].sort(),
+            stage: Math.max(first.stage, second.stage),
+          } })
+        }
         if('messages' in l && 'messages' in r && Array.isArray(l.messages) && Array.isArray(r.messages)){
           const k=JSON.stringify([path,'messages'])
           if(here[k]!==base?.[k] && there[k]!==base?.[k]){
@@ -134,7 +143,15 @@ async function reconcile(local:Snapshot, remote:Snapshot, base?:Marks):Promise<S
     }
     return result
   }
-  return validate({version:1,profile:merge('profile',local.profile,remote.profile),
+  const profile = merge('profile',local.profile,remote.profile)
+  if (local.profile.monthlyGoalLocks || remote.profile.monthlyGoalLocks) {
+    const locks = { ...remote.profile.monthlyGoalLocks }
+    for (const [week, goal] of Object.entries(local.profile.monthlyGoalLocks ?? {})) {
+      locks[week] = Math.max(locks[week] ?? 0, goal)
+    }
+    profile.monthlyGoalLocks = locks
+  }
+  return validate({version:1,profile,
     drafts:merge('drafts',local.drafts,remote.drafts),
     ideas:records('idea',local.ideas,remote.ideas),
     chat_sessions:records('chat',local.chat_sessions,remote.chat_sessions),

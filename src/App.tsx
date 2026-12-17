@@ -1,3 +1,4 @@
+import { recordIdeaWork } from './lib/monthlyRhythm'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
@@ -328,7 +329,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
 
   const saveIdea = (updated: Idea) => {
     const previous = ideas.find((idea) => idea.id === updated.id)
-    const saved = { ...updated, postedAt: updated.status === 'posted' ? previous?.status === 'posted' ? previous.postedAt : localDate() : undefined }
+    const saved = recordIdeaWork({ ...updated, postedAt: previous?.postedAt ?? (updated.status === 'posted' ? localDate() : undefined) }, previous)
     const next = previous ? ideas.map((idea) => idea.id === saved.id ? saved : idea) : [saved, ...ideas]
     try {
       if (blocked.current.has('ideas')) throw new Error('Ideas unavailable')
@@ -431,7 +432,8 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
     setProfile(previous => {
       const next = typeof action === 'function' ? action(previous) : action
       return next.weeklyGoal === previous.weeklyGoal ? next : {
-        ...next, goalHistory: { ...previous.goalHistory, [week]: next.weeklyGoal },
+        ...next, monthlyGoalLocks: { ...previous.monthlyGoalLocks, [week]: previous.monthlyGoalLocks?.[week] ?? previous.weeklyGoal },
+        goalHistory: { ...previous.goalHistory, [week]: next.weeklyGoal },
       }
     })
   }
@@ -589,7 +591,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
                 onOpenRhythm={() => setActiveTab('streak')}
                 onOpenIdeas={() => setActiveTab('ideas')}
                 onToggleIdeaStatus={(id, nextStatus) => {
-                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: nextStatus, postedAt: nextStatus === 'posted' ? localDate() : undefined } : i)))
+                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: nextStatus, postedAt: i.postedAt ?? (nextStatus === 'posted' ? localDate() : undefined) } : i)))
                 }}
               />
             )}
@@ -628,12 +630,12 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
                       scheduledFor: date,
                       scheduledTime: ideaOrNew.time || undefined,
                     }
-                    setIdeas((all) => [newIdea, ...all])
+                    setIdeas((all) => [recordIdeaWork(newIdea), ...all])
                   }
                   showToast(`Scheduled for ${date}`)
                 }}
                 onSwipeComplete={(id) => {
-                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: 'posted', postedAt: i.status === 'posted' ? i.postedAt : localDate() } : i)))
+                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: 'posted', postedAt: i.postedAt ?? localDate() } : i)))
                   showToast('Marked as Completed')
                 }}
                 onSwipeDelete={trashIdea}

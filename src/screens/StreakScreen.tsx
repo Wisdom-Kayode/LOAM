@@ -1,3 +1,5 @@
+import { MonthlyRhythm } from '../components/MonthlyRhythm'
+import { monthlyRhythm } from '../lib/monthlyRhythm'
 import { PublishingProgress } from '../components/PublishingProgress'
 import { publishingRhythm } from '../lib/planning'
 import type { Idea, Profile } from '../types'
@@ -28,6 +30,7 @@ export function StreakScreen({ profile, ideas, onCapture, onSetGoal }: {
       <PublishingProgress count={thisWeek} goal={profile.weeklyGoal} label="Published this week" />
       <p>{streak ? streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : hasPosts ? 'Meet your weekly goal to start a streak.' : 'Mark your first post as Posted to see your progress.'}</p>
     </section>
+    <MonthlyRhythm comparison={monthlyRhythm(ideas, profile)} />
     <section className="loam-tile rhythm-card">
       <h2>Weekly activity</h2>
       <ol>{days.map(({ date, posts }, i) => <li key={date} aria-current={date === today ? 'date' : undefined}>

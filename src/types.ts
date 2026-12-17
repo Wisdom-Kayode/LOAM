@@ -11,6 +11,7 @@ export interface AudioRecording {
 }
 
 export interface Idea {
+  rhythmWork?: { days: string[]; signatures: string[]; stage: number }
   nextStep?: string
   angle?: string
   transcript?: string
@@ -45,6 +46,7 @@ export interface Profile {
   name: string
   handle: string
   weeklyGoal: number
+  monthlyGoalLocks?: Record<string, number>
   goalHistory?: Record<string, number>
   topics?: string
   dark: boolean

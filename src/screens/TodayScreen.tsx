@@ -1,5 +1,6 @@
-import { PublishingProgress } from '../components/PublishingProgress'
-import { Mic, Pencil, Upload } from 'lucide-react'
+import { MonthlyChart } from '../components/MonthlyRhythm'
+import { monthlyRhythm } from '../lib/monthlyRhythm'
+import { Flame, Mic, Pencil, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 
@@ -52,7 +53,7 @@ export function TodayScreen({
 
   const rhythm = publishingRhythm(ideas, profile)
 
-  const percent = Math.min(100, Math.round(100 * rhythm.thisWeek / profile.weeklyGoal))
+  const comparison = monthlyRhythm(ideas, profile)
   const upcoming = ideas
 
     .map((idea) => ({ idea, urgency: getEventUrgency(idea) }))
@@ -91,6 +92,18 @@ export function TodayScreen({
 
 
 
+      {profile.showStreak !== false && <section className="rhythm-preview" aria-label="Publishing Rhythm preview">
+        <button type="button" className="loam-tile" onClick={onOpenRhythm}>
+          <span><Flame size={16} aria-hidden="true" /><span className="loam-sr-only">Publishing Rhythm </span>Streak</span>
+          <strong>{rhythm.streak} {rhythm.streak === 1 ? 'week' : 'weeks'}</strong>
+          <small>{rhythm.thisWeek}/{profile.weeklyGoal} posts this week</small>
+        </button>
+        <button type="button" className="loam-tile" onClick={onOpenRhythm}>
+          <span>Monthly performance</span>
+          <strong>{comparison.current.score}<small>/100</small></strong>
+          <MonthlyChart comparison={comparison} compact />
+        </button>
+      </section>}
       <section className="loam-tile loam-today-feature">
         <button type="button" className="resume-action" onClick={() => next ? onSelectIdea(next) : onCapture()}>
           <span className="loam-focus-label">{next ? 'Continue writing' : 'Start something new'}</span>
@@ -146,16 +159,7 @@ export function TodayScreen({
 
       <section className="loam-bento" aria-label="Studio activity">
 
-        {profile.showStreak !== false && <button type="button" className="loam-tile loam-metric rhythm-summary" onClick={onOpenRhythm}>
 
-          <span>Publishing Rhythm</span>
-
-          <div><strong>{rhythm.thisWeek} of {profile.weeklyGoal} posts</strong><p>This week</p></div>
-          <span className="week-ring" aria-hidden="true" style={{backgroundImage:'conic-gradient(var(--loam-feature) '+percent+'%,var(--loam-line) 0)'}}><b>{percent}%</b></span>
-          <PublishingProgress count={rhythm.thisWeek} goal={profile.weeklyGoal} label="Weekly publishing progress" />
-          {profile.morningNudge && <small>{rhythm.streak} {rhythm.streak === 1 ? 'week' : 'weeks'} in a row</small>}
-
-        </button>}
 
         <button type="button" className="loam-tile loam-metric" onClick={onOpenIdeas}>
 
