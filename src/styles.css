@@ -1189,6 +1189,19 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 
 /* Approved transparent artwork has padding around the headset. */
 .loam-avatar-svg { position:relative; display:block; flex:none; overflow:hidden }
+.loam-avatar-svg[data-loading-avatar=true] {
+  border-radius: 50%;
+  background: linear-gradient(110deg, var(--studio-tint) 30%, var(--surface-lowest) 50%, var(--studio-tint) 70%);
+  background-size: 220% 100%;
+}
+.loam-avatar-svg[data-loading-avatar=true] img { visibility: hidden }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-page-hidden=true]) .loam-avatar-svg[data-loading-avatar=true]::before {
+    content: ""; position: absolute; inset: 0; background: inherit;
+    animation: avatar-loading 1.8s linear infinite;
+  }
+}
+@keyframes avatar-loading { to { background-position: -220% 0 } }
 .loam-avatar-svg img { position:absolute; width:160%; max-width:none; height:auto; left:-30%; top:-36%; pointer-events:none }
 .loam-auth-hero-avatar .loam-avatar-svg { width:clamp(135px,22vh,192px); height:clamp(135px,22vh,192px) }
 .loam-avatar-svg[data-expression=error] { filter:drop-shadow(0 0 5px #ee8066) }

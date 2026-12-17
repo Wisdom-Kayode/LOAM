@@ -133,6 +133,34 @@ test('the optional display name is collected in the welcome tour and editable in
   await expect(tour).toHaveCount(0)
 })
 
+test('interrupted discovery still permits a Google redirect after reconnecting', async ({ page, context }) => {
+  await page.route('**/auth/v1/settings', route => route.abort())
+  await page.route('**/auth/v1/authorize?**', route => route.fulfill({ body: 'Redirect received' }))
+  await page.goto('/?entry=login')
+  await expect(page.getByText(/Could not check Google availability/)).toBeVisible()
+  const google = page.getByRole('button', { name: 'Continue with Google' })
+  await context.setOffline(true)
+  await google.click()
+  await expect(page.getByText(/You’re offline/)).toBeVisible()
+  await context.setOffline(false)
+  await google.click()
+  await expect(page).toHaveURL(/authorize\?provider=google.*prompt=select_account/)
+})
+
+test('the avatar keeps its space through a failed download and reconnect', async ({ page }) => {
+  let blocked = true
+  await page.route(/assistant.*\.png/, route =>
+    blocked && route.request().resourceType() === 'image' ? route.abort() : route.continue())
+  await page.goto('/?entry=welcome')
+  const avatar = page.locator('.loam-auth-hero-avatar .loam-avatar-svg')
+  await expect(avatar.locator('img')).toHaveCSS('visibility', 'hidden')
+  const before = await avatar.boundingBox()
+  blocked = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(avatar.locator('img')).toBeVisible()
+  expect((await avatar.boundingBox())?.height).toEqual(before?.height)
+})
+
 test('Google guidance preserves the email and only offers an existing local studio',async({page})=>{
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{external:{google:false}}}))
   await page.goto('/?entry=login')

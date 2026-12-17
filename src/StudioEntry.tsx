@@ -19,7 +19,9 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   const [showPassword, setShowPassword] = useState(false)
   const [emailValue, setEmailValue] = useState('')
   const [googleStatus, setGoogleStatus] = useState<'checking' | 'enabled' | 'unavailable' | 'failed'>(() => supabase ? 'checking' : 'unavailable')
-  const googleEnabled = googleStatus === 'enabled'
+  const [openingGoogle, setOpeningGoogle] = useState(false)
+  const [googleMessage, setGoogleMessage] = useState('')
+  const googleEndpoint = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') + '/auth/v1/authorize'
   const appleHomeScreen = isAppleMobile() && isInstalledApp()
   useEffect(() => {
     const url = import.meta.env.VITE_SUPABASE_URL
@@ -63,21 +65,30 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
     setMode(next); setWelcome(false); setMessage(''); setMessageSuccess(false); setShowPassword(false)
     try { localStorage.setItem('loam-welcomed', 'true') } catch { /* onboarding remains usable */ }
   }
-  const googleSignIn = async () => {
-    if (pending || !googleEnabled) return
-    if (!supabase) { setMessage('Google sign-in is unavailable because account access has not been configured. Please try again after setup.'); return }
-    setPending(true); setMessage(''); setMessageSuccess(false)
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href,
-          queryParams: appleHomeScreen ? { prompt: 'select_account' } : undefined,
-        },
-      })
-      if (error) throw error
-    } catch { setMessage('Google sign-in could not start. Try email sign-in or try again later.') }
-    finally { setPending(false) }
+  useEffect(() => {
+    if (!openingGoogle) return
+    function resetOpening() {
+      setOpeningGoogle(false)
+    }
+    const timer = window.setTimeout(() => {
+      resetOpening()
+      setGoogleMessage('Google didn’t open. Try again in Chrome or Safari, especially if you opened LOAM inside another app.')
+    }, 10000)
+    window.addEventListener('pageshow', resetOpening)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pageshow', resetOpening)
+    }
+  }, [openingGoogle])
+
+  const googleSignIn = (event: React.FormEvent<HTMLFormElement>) => {
+    if (pending || openingGoogle || !navigator.onLine) {
+      event.preventDefault()
+      if (!navigator.onLine) setGoogleMessage('You’re offline. Reconnect and tap Continue with Google again.')
+      return
+    }
+    setGoogleMessage('')
+    setOpeningGoogle(true)
   }
   return <main className={`loam-entry loam-auth-page ${welcome ? 'is-welcome' : 'is-form'}`}>
     <header className="loam-auth-top">
@@ -151,11 +162,18 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
         {turnstileSiteKey && <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setCaptchaToken} onUnavailable={captchaUnavailable} />}
         <button type="submit" className="loam-primary-button loam-auth-submit" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? reset ? 'Sending link...' : create ? 'Creating account...' : 'Logging in...' : reset ? 'Send reset link' : create ? 'Create account' : 'Log in'}</button>
       </form>
-      {!reset && googleEnabled && <><div className="loam-auth-divider"><span />or continue with<span /></div>
-        <button type="button" className="loam-google-button" disabled={pending} onClick={googleSignIn}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button></>}
+      {!reset && supabase && googleStatus !== 'unavailable' && <><div className="loam-auth-divider"><span />or continue with<span /></div>
+        <form action={googleEndpoint} method="get" target="_self" onSubmit={googleSignIn}>
+          <input type="hidden" name="provider" value="google" />
+          <input type="hidden" name="redirect_to" value={new URL(import.meta.env.BASE_URL, window.location.origin).href} />
+          <input type="hidden" name="prompt" value="select_account" />
+          <button type="submit" className="loam-google-button" disabled={pending || openingGoogle} aria-busy={openingGoogle}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>{openingGoogle ? 'Opening Google…' : 'Continue with Google'}</button>
+        </form>
+        {googleMessage && <p className="account-help" role="alert">{googleMessage}</p>}
+      </>}
       {!reset && googleStatus === 'checking' && <p className="account-help" role="status">Checking Google sign-in…</p>}
       {!reset && !create && appleHomeScreen && <p className="account-help">Sign in with the same Google account you used in Safari. If Google asks for your email, enter that account’s address to load your saved work.</p>}
-      {!reset && googleStatus === 'failed' && <p className="account-help" role="status">Could not check Google sign-in. Use email or reload to try again.</p>}
+      {!reset && googleStatus === 'failed' && <p className="account-help" role="status">Could not check Google availability. Check your connection and try the button again.</p>}
       {!reset && googleStatus === 'unavailable' && <details className="account-help">
         <summary>Google sign-in is unavailable</summary>
         <p>If you registered with Gmail, enter that address and your LOAM password above. Never enter your Google password here.</p>
