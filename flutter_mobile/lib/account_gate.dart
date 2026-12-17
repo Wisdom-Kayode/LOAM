@@ -129,9 +129,9 @@ class _AccountGateState extends State<AccountGate> {
                         child: const Text('Continue with Google'),
                       ),
                     if (snapshot.hasError && _feedback == null)
-                      const Semantics(
+                      Semantics(
                         liveRegion: true,
-                        child: Text(
+                        child: const Text(
                           'Google sign-in couldn’t finish. Try again from LOAM.',
                         ),
                       ),
