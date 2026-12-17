@@ -1,17 +1,27 @@
 # LOAM Flutter mobile preview
 
-This branch contains a separate Flutter app for reviewing LOAM's mobile layout, navigation, theming, and typed idea capture on Android and iOS. It uses the official LOAM logos and isolated sample content. Preview ideas reset when the process restarts.
+The Flutter app lives on a separate branch. It uses the existing Supabase workspace and Padi function without database changes. Only the public client key is bundled. Users still authenticate and the database enforces workspace ownership. The Android Actions artifact is a debug build for testing.
 
-Use Flutter 3.44.0, the SDK version used by branch CI. For a simulator or development device, generate platform runners once from this directory.
+## Run on a device
+
+Install Flutter 3.44.0. For Android, use the Android SDK and a USB-debugging device. For iOS, use macOS, Xcode, and an iPhone with signing configured. Run these commands from `flutter_mobile`.
 
 ```sh
-flutter create --platforms=android,ios,web --project-name loam_mobile .
+flutter create --empty --platforms=android,ios --project-name loam_mobile .
+python3 tool/configure_mobile.py
 flutter pub get
 flutter analyze
 flutter test
-flutter run
+flutter devices
+flutter run --profile --dart-define-from-file=loam.public.json
 ```
 
-Android builds require the Android SDK. iOS builds require macOS and Xcode. Physical-device checks still need to cover keyboard behavior, frame timing, theme changes, and gestures at both supported sizes.
+The app supports existing email and password accounts. Google is opt-in for a test build. Before building with `--dart-define=LOAM_ENABLE_GOOGLE=true`, an administrator must allow the exact `app.loamstudio://auth-callback` URL in the Supabase project used for testing. Keep the existing web callback enabled. The current branch does not alter the hosted OAuth configuration.
 
-Before any production release, connect account sign-in and sync, onboarding, recording and playback, Padi, scheduling, and the Publishing Rhythm calculations. Configure app IDs, signing, and OAuth callbacks in a separate test environment.
+## Device acceptance
+
+Use a disposable account with permission to consume Padi's existing budget. On each phone, sign in and relaunch. Record a short idea, deny permission once, allow it, and play the saved idea. Confirm the recording opens on the other device and on the web. Schedule the idea, mark it published, and compare the chart and weekly goal across clients. Ask Padi for one reply and confirm its history restores after relaunch. Repeat Light, Dark, and System after a phone theme change.
+
+Compare frame timings in Flutter DevTools in profile mode while opening and dismissing the capture sheet, typing with the keyboard up, scrolling a populated Idea Bank, and switching tabs. Record the model, OS version, and refresh rate. Both devices should finish the scenario without dropped input, overflowing controls, or unexpected reloads.
+
+The preview reacts to workspace change notifications and checks the server revision on resume, pull-to-refresh, and periodically in the foreground. Saves require connectivity. Typed and voice drafts remain in the open capture sheet if a save fails. The preview does not yet have durable offline editing, standalone app-store signing, or documented playback compatibility for every older recording codec.

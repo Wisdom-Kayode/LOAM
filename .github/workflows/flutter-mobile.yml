@@ -27,7 +27,8 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: flutter create --platforms=android --project-name loam_mobile .
-      - run: flutter build apk --debug
+      - run: python3 tool/configure_mobile.py
+      - run: flutter build apk --debug --dart-define-from-file=loam.public.json
       - uses: actions/upload-artifact@v4
         with:
           name: loam-android-preview

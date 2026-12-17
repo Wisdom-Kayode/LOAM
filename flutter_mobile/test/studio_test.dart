@@ -18,12 +18,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('System uses the same dark theme as explicit Dark', (tester) async {
+  testWidgets('System uses the same dark theme as explicit Dark', (
+    tester,
+  ) async {
     final dispatcher = tester.binding.platformDispatcher;
     dispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(dispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const LoamPreview());
-    Brightness brightness() => Theme.of(tester.element(find.text('Today').first)).brightness;
+    Brightness brightness() =>
+        Theme.of(tester.element(find.text('Today').first)).brightness;
     expect(brightness(), Brightness.dark);
     await tester.tap(find.byTooltip('Appearance'));
     await tester.pumpAndSettle();
