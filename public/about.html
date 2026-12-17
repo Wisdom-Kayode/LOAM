@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOAM Features | Idea Capture, Content Calendar and Publishing Goals</title>
+  <meta name="description" content="Explore LOAM’s Idea Bank, voice notes, content calendar and publishing goals.">
+  <link rel="canonical" href="https://loam-pearl.vercel.app/about.html">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root { color-scheme: light dark; font: 17px/1.6 system-ui,sans-serif; background: #f2f6f9; color: #192b36; }
+    body { max-width: 54rem; margin: auto; padding: clamp(1rem, 5vw, 3rem); }
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    h1 { font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.08; letter-spacing: -.04em; margin-bottom: .5em; }
+    h2 { font-size: 1.1rem; margin: 0 0 .4rem; }
+    p { margin: 0; }
+    main { padding-block: 2rem; }
+    .intro { max-width: 38rem; }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: 2rem; }
+    section { background: #fff; border-radius: 1rem; padding: 1.25rem; }
+    a { color: inherit; text-underline-offset: .2em; }
+    .open { padding: .55rem 1.05rem; border-radius: 2rem; background: #205841; color: white; }
+    img { display: block; width: 105px; height: auto; }
+    @media (prefers-color-scheme: dark) {
+      :root { background: #151f25; color: #edf4f6; }
+      section { background: #233239; }
+      .open { background: #286348; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" aria-label="LOAM home"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="/logos/loam-wordmark-dark.svg">
+      <img src="/logos/loam-wordmark-light.svg" alt="LOAM" width="226" height="86">
+    </picture></a>
+    <a class="open" href="/">Open LOAM</a>
+  </header>
+  <main>
+    <h1>A content planner for creators</h1>
+    <p class="intro">LOAM brings your ideas, scripts, and posting schedule into one workspace, from the first voice note to the day you publish.</p>
+    <div class="features">
+      <section><h2>Capture ideas in the Idea Bank</h2><p>Save a rough thought, record a voice note, or import a text draft. Return to it when you’re ready to write.</p></section>
+      <section><h2>Develop drafts and scripts</h2><p>Take an idea from notes to a script. Ask Padi for help when you need an opening or a next step.</p></section>
+      <section><h2>Plan posts in a content calendar</h2><p>Schedule your ideas and see what’s coming up before you mark a post as published.</p></section>
+      <section><h2>Build a publishing rhythm</h2><p>Set a weekly posting goal, track your streak, and see how this month’s work compares with last month’s.</p></section>
+    </div>
+  </main>
+</body>
+</html>

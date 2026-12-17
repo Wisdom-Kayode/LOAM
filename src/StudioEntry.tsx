@@ -108,6 +108,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
       <p>Your creative studio for ideas,<br />writing, and publishing.</p>
       <button type="button" className="loam-primary-button loam-auth-submit" onClick={() => navigate('create')}>Get started <Icon name="arrow_forward" /></button>
       <p className="loam-auth-switch">I already have an account. <button type="button" onClick={() => navigate('sign-in')}>Log in</button></p>
+      <a className="loam-text-button" href="/about.html">Explore LOAM’s features</a>
     </section> : <section className="loam-auth-content" aria-label={create ? 'Create account' : reset ? 'Password recovery' : 'Log in'}>
       <LoamLogo dark={dark} className="loam-auth-wordmark" />
       <div className="loam-auth-heading"><h1>{reset ? 'Reset your password' : create ? 'Create your account' : 'Welcome back'}</h1>
