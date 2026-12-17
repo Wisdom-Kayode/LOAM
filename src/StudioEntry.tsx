@@ -66,23 +66,28 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
     try { localStorage.setItem('loam-welcomed', 'true') } catch { /* onboarding remains usable */ }
   }
   useEffect(() => {
-    if (!openingGoogle) return
     function resetOpening() {
       setOpeningGoogle(false)
     }
-    const timer = window.setTimeout(() => {
-      resetOpening()
-      setGoogleMessage('Google didn’t open. Try again in Chrome or Safari, especially if you opened LOAM inside another app.')
-    }, 10000)
-    window.addEventListener('pageshow', resetOpening)
+    const events = ['pageshow', 'pagehide', 'focus']
+    events.forEach(name => window.addEventListener(name, resetOpening))
+    document.addEventListener('visibilitychange', resetOpening)
     return () => {
-      clearTimeout(timer)
-      window.removeEventListener('pageshow', resetOpening)
+      events.forEach(name => window.removeEventListener(name, resetOpening))
+      document.removeEventListener('visibilitychange', resetOpening)
     }
+  }, [])
+  useEffect(() => {
+    if (!openingGoogle) return
+    const timer = window.setTimeout(() => {
+      setOpeningGoogle(false)
+      setGoogleMessage('If Google didn’t open, try again or open LOAM in Chrome or Safari.')
+    }, 10000)
+    return () => clearTimeout(timer)
   }, [openingGoogle])
 
   const googleSignIn = (event: React.FormEvent<HTMLFormElement>) => {
-    if (pending || openingGoogle || !navigator.onLine) {
+    if (pending || !navigator.onLine) {
       event.preventDefault()
       if (!navigator.onLine) setGoogleMessage('You’re offline. Reconnect and tap Continue with Google again.')
       return
@@ -163,11 +168,11 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
         <button type="submit" className="loam-primary-button loam-auth-submit" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? reset ? 'Sending link...' : create ? 'Creating account...' : 'Logging in...' : reset ? 'Send reset link' : create ? 'Create account' : 'Log in'}</button>
       </form>
       {!reset && supabase && googleStatus !== 'unavailable' && <><div className="loam-auth-divider"><span />or continue with<span /></div>
-        <form action={googleEndpoint} method="get" target="_self" onSubmit={googleSignIn}>
+        <form action={googleEndpoint} autoComplete="off" method="get" target="_self" onSubmit={googleSignIn}>
           <input type="hidden" name="provider" value="google" />
           <input type="hidden" name="redirect_to" value={new URL(import.meta.env.BASE_URL, window.location.origin).href} />
           <input type="hidden" name="prompt" value="select_account" />
-          <button type="submit" className="loam-google-button" disabled={pending || openingGoogle} aria-busy={openingGoogle}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>{openingGoogle ? 'Opening Google…' : 'Continue with Google'}</button>
+          <button type="submit" className="loam-google-button" disabled={pending} aria-busy={openingGoogle}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>{openingGoogle ? 'Opening Google…' : 'Continue with Google'}</button>
         </form>
         {googleMessage && <p className="account-help" role="alert">{googleMessage}</p>}
       </>}

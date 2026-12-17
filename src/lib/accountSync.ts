@@ -12,7 +12,7 @@ type Snapshot = {
   tour?: string
 }
 type Row = { revision: number; payload: Snapshot }
-type State = 'loading'|'checking'|'synced'|'offline'|'failed'|'conflict'|'other-tab'
+type State = 'loading'|'checking'|'synced'|'offline'|'failed'
 const draftKey = (key:string) => key === 'ai-composer' || /^editing-draft(:[^:]+)?$/.test(key)
 
 function validate(data:Snapshot) {
@@ -47,7 +47,7 @@ function canonical(value:unknown) {
   return JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v)
 }
-async function digest(data:Snapshot) {
+async function digest(data:unknown) {
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(data)))
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
 }
@@ -77,6 +77,70 @@ function restore(prefix:string, data:Snapshot) {
   }
 }
 
+// Keep per-field fingerprints, never a second local copy of large recordings.
+type Marks = Record<string,string>
+async function fingerprints(data:Snapshot) {
+  const fields: Record<string,unknown> = {}
+  function add(path:string, value:object) {
+    for(const [key,v] of Object.entries(value)) fields[JSON.stringify([path,key])]=v
+  }
+  add('profile',data.profile)
+  add('drafts',data.drafts)
+  add('root',{tour:data.tour})
+  for(const idea of data.ideas) add('idea/'+idea.id,idea)
+  for(const chat of data.chat_sessions) add('chat/'+chat.id,chat)
+  return Object.fromEntries(await Promise.all(Object.entries(fields).map(async ([key,v])=>[key,await digest(v)]))) as Marks
+}
+
+async function reconcile(local:Snapshot, remote:Snapshot, base?:Marks):Promise<Snapshot> {
+  const [here,there]=await Promise.all([fingerprints(local),fingerprints(remote)])
+  function merge<T extends object>(path:string,a:T,b:T):T {
+    const out={...b}
+    for(const key of Object.keys({...a,...b}) as (keyof T)[]){
+      const id=JSON.stringify([path,key])
+      // Legacy caches have no field history. Preserve account preferences.
+      if(!base ? !(key in b) : here[id]!==base[id]){
+        if(key in a) out[key]=a[key]
+        else delete out[key]
+      }
+    }
+    return out
+  }
+  function records<T extends {id:string}>(kind:string,a:T[],b:T[]){
+    const left=new Map(a.map(x=>[x.id,x]))
+    const right=new Map(b.map(x=>[x.id,x]))
+    const result:T[]=[]
+    for(const id of new Set([...left.keys(),...right.keys()])){
+      const l=left.get(id), r=right.get(id)
+      const path=kind+'/'+id
+      if(l && r){
+        const item=merge(path,l,r)
+        if('messages' in l && 'messages' in r && Array.isArray(l.messages) && Array.isArray(r.messages)){
+          const k=JSON.stringify([path,'messages'])
+          if(here[k]!==base?.[k] && there[k]!==base?.[k]){
+            Object.assign(item,{messages:Array.from(new Map([...r.messages,...l.messages].map(m=>[m.id,m])).values())})
+          }
+        }
+        result.push(item)
+      }else{
+        const only=(l??r)!
+        const marks=l?here:there
+        // Propagate removal of unchanged records. Retain edits racing a removal.
+        if(!base || Object.keys(only).some(key=>{
+          const k=JSON.stringify([path,key])
+          return marks[k]!==base[k]
+        })) result.push(only)
+      }
+    }
+    return result
+  }
+  return validate({version:1,profile:merge('profile',local.profile,remote.profile),
+    drafts:merge('drafts',local.drafts,remote.drafts),
+    ideas:records('idea',local.ideas,remote.ideas),
+    chat_sessions:records('chat',local.chat_sessions,remote.chat_sessions),
+    tour:remote.tour && remote.tour!=='pending' ? remote.tour : local.tour ?? remote.tour})
+}
+
 export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:boolean, blocked:boolean) {
   const client=supabase
   const enabled=prefix.startsWith('loam-account:') && !!client?.from
@@ -90,98 +154,99 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
   const [received,setReceived]=useState(0)
   const current=useRef({apply,busy,blocked})
   current.current={apply,busy,blocked}
-  const backups=useRef<Row|null>(null)
-  const download=(source:'cloud'|'local')=>{
-    const data=source==='cloud'?backups.current?.payload:cache(prefix)
-    if(!data) return
-    const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
-    const link=document.createElement('a')
-    link.href=url
-    link.download='loam-'+source+'-'+new Date().toISOString().slice(0,10)+'.json'
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),30000)
-  }
-  const retry=useRef<(choice?:'cloud'|'local')=>Promise<boolean>>(async()=>true)
-
+  const retry=useRef<()=>Promise<boolean>>(async()=>true)
   useEffect(()=>{
     if(!enabled || !client) return
-    let stopped=false, pending=false, running=false, otherTab=false
-    let conflictRevision:number|undefined
-    let timer=0
+    let stopped=false, pending=false, running=false, external=false
+    let timer=0, failures=0, known=0, connected=false
     const meta=prefix+':sync-v1'
-    const schedule=(delay=450)=>{
-      if(stopped || otherTab) return
+    const schedule=(delay=250)=>{
+      if(stopped) return
       window.clearTimeout(timer)
       timer=window.setTimeout(()=>void sync(),delay)
     }
-    const changed=()=>{ pending=true; if(!otherTab) setState('checking'); schedule() }
-    const wake=()=>{ if(!document.hidden) schedule(0) }
+    const changed=()=>{ pending=true; setState('checking'); schedule() }
+    const wake=()=>schedule(0)
     const storage=(e:StorageEvent)=>{
-      if(e.key?.startsWith(prefix+':') && e.key!==meta){
-        otherTab=true
-        setState('other-tab')
+      if(e.key?.startsWith(prefix+':')){
+        external=true
+        schedule()
       }
     }
-    const sync=async(choice?:'cloud'|'local'):Promise<boolean>=>{
-      if(stopped || otherTab) return false
+    const sync=async():Promise<boolean>=>{
+      if(stopped) return false
       if(running){pending=true;return false}
       running=true
       pending=false
       const controller=new AbortController()
-      const timeout=window.setTimeout(()=>controller.abort(),12000)
+      const timeout=window.setTimeout(()=>controller.abort(),known ? 45000 : 12000)
       try {
-
         if(current.current.blocked) throw Error('Unreadable cache')
-        if(conflictRevision===undefined) setState(previous=>previous==='synced'?'synced':'checking')
         const local=cache(prefix)
         const localHash=await digest(local)
-        if(fresh && !localStorage.getItem(meta) && !stopped) writeVerified(meta,JSON.stringify({hash:localHash}))
+        if(stopped) return false
+        if(fresh && !localStorage.getItem(meta)) writeVerified(meta,JSON.stringify({hash:localHash,fields:await fingerprints(local)}))
         if(!navigator.onLine){setState('offline');return false}
         const prior=JSON.parse(localStorage.getItem(meta) ?? 'null')
-        const result=await client.from('loam_workspaces').select('revision,payload')
+        const read=()=>client.from('loam_workspaces')
+        const clean=prior?.hash===localHash
+        if(clean && prior.revision && !external){
+          const check=await read().select('revision').eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
+          if(check.error) throw check.error
+          if(stopped) return false
+          if(check.data?.revision===prior.revision && !pending && !external){
+            known=prior.revision
+            failures=0
+            setState('synced')
+            return true
+          }
+        }
+        const result=await read().select('revision,payload')
           .eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
-        if(stopped || otherTab) return false
+        if(stopped) return false
         if(result.error) throw result.error
         const row=result.data as Row|null
         if(row) validate(row.payload)
-        const same=row && await digest(row.payload)===localHash
-        if(stopped || otherTab) return false
-        if(pending || canonical(cache(prefix))!==canonical(local)){pending=true;return false}
+        const remoteHash=row && await digest(row.payload)
+        let next=local
+        if(row && remoteHash!==localHash && row.revision!==prior?.revision){
+          next=clean ? row.payload : await reconcile(local,row.payload,prior?.fields)
+        }
+        const hash=await digest(next)
+        const fields=await fingerprints(next)
+        const stale=()=>pending || canonical(cache(prefix))!==canonical(local)
+        if(stopped || stale()){pending=true;return false}
         let revision=row?.revision
-        let hash=localHash
-        const validChoice=choice && conflictRevision===revision
-        if(row && !same && row.revision!==prior?.revision && !(validChoice && choice==='local')){
-          if(prior?.hash!==localHash && !(validChoice && choice==='cloud')){
-            backups.current=row
-            conflictRevision=row.revision
-            setState('conflict')
-            return false
-          }
-          if(current.current.busy){schedule(2500);return false}
-          hash=await digest(row.payload)
-          if(stopped || otherTab || pending || current.current.busy || canonical(cache(prefix))!==canonical(local)){pending=true;return false}
-          restore(prefix,row.payload)
-          current.current.apply(row.payload)
-          setReceived(n=>n+1)
-        } else if(!same) {
-          const table=client.from('loam_workspaces')
-          const write=row ? table.update({revision:row.revision+1,payload:local})
+        if(remoteHash!==hash){
+          const write=row ? read().update({revision:row.revision+1,payload:next})
             .eq('owner_id',owner).eq('revision',row.revision)
-            : table.insert({owner_id:owner,payload:local})
+            : read().insert({owner_id:owner,payload:next})
           const saved=await write.select('revision').abortSignal(controller.signal).maybeSingle()
-          if(stopped || otherTab) return false
+          if(stopped) return false
           if(saved.error?.code==='23505' || (!saved.error && !saved.data)){pending=true;return false}
           if(saved.error) throw saved.error
           revision=saved.data!.revision
         }
-        writeVerified(meta,JSON.stringify({revision,hash}))
-        backups.current=null
-        conflictRevision=undefined
-        if(pending || await digest(cache(prefix))!==hash){pending=true;return false}
-        if(!stopped) setState('synced')
+        if(stale()){pending=true;return false}
+        if(hash!==localHash || external){
+          if(current.current.busy){schedule(1000);return false}
+          const externalComposer=external || local.drafts['ai-composer']!==next.drafts['ai-composer']
+          if(hash!==localHash) restore(prefix,next)
+          external=false
+          current.current.apply(next)
+          if(externalComposer) setReceived(n=>n+1)
+        }
+        known=revision!
+        const metadata=JSON.stringify({revision,hash,fields})
+        if(localStorage.getItem(meta)!==metadata) writeVerified(meta,metadata)
+        failures=0
+        setState('synced')
         return true
       }catch{
-        if(!stopped && !otherTab) setState(navigator.onLine?'failed':'offline')
+        if(!stopped){
+          setState(navigator.onLine?'failed':'offline')
+          schedule(Math.min(30000,1000*2**failures++))
+        }
         return false
       }finally{
         clearTimeout(timeout)
@@ -191,16 +256,27 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       }
     }
     retry.current=sync
+    const channel=client.channel?.('workspace-'+owner)
+      .on('postgres_changes',{event:'*',schema:'public',table:'loam_workspaces',filter:'owner_id=eq.'+owner},change=>{
+        if(!('revision' in change.new) || change.new.revision>known) wake()
+      }).subscribe(status=>{
+        connected=status==='SUBSCRIBED'
+        if(connected) wake()
+      })
     window.addEventListener('loam-workspace-change',changed)
     window.addEventListener('online',wake)
     window.addEventListener('offline',wake)
     window.addEventListener('focus',wake)
     document.addEventListener('visibilitychange',wake)
     window.addEventListener('storage',storage)
-    const interval=setInterval(()=>{if(!document.hidden && conflictRevision===undefined) schedule(0)},30000)
+    let ticks=0
+    const interval=setInterval(()=>{
+      if(!document.hidden && navigator.onLine && !running && (!connected || ++ticks%10===0)) wake()
+    },3000)
     schedule(0)
     return ()=>{
       stopped=true
+      if(channel) void client.removeChannel(channel)
       clearTimeout(timer)
       clearInterval(interval)
       window.removeEventListener('loam-workspace-change',changed)
@@ -211,5 +287,5 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       window.removeEventListener('storage',storage)
     }
   },[enabled,client,owner,prefix,fresh])
-  return {enabled,state,ready,received,download,retry:(choice?:'cloud'|'local')=>retry.current(choice)}
+  return {enabled,state,ready,received,retry:()=>retry.current()}
 }

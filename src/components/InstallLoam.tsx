@@ -33,7 +33,7 @@ window.addEventListener('beforeinstallprompt', event => {
 window.addEventListener('appinstalled', () => {
   installed = true
   deferred = undefined
-  update()
+  dismiss()
 })
 mode.addEventListener('change', update)
 window.addEventListener('pageshow', update)
@@ -48,41 +48,55 @@ function available() {
   const ua = navigator.userAgent
   if (isAppleMobile() && /Version\/.+Safari\//.test(ua)) return 'ios'
   if (/Macintosh/.test(ua) && /Version\/(1[7-9]|[2-9]\d).*Safari\//.test(ua)) return 'mac'
-  if (/Android.*Firefox\//.test(ua)) return 'firefox'
+  if (/Android/.test(ua) && !/; wv\)/.test(ua)) return 'android'
   return ''
 }
 
 export function InstallLoam({ settings = false }: { settings?: boolean }) {
   const kind = useSyncExternalStore(subscribe, () => settings || Date.now() >= after ? available() : '')
-  const [instructions, setInstructions] = useState(false)
-  const [error, setError] = useState(false)
-  if (!kind) return error && settings ? <p role="status">Installation could not open. Check your browser menu.</p> : null
+  const [open, setOpen] = useState(!settings)
+  const [status, setStatus] = useState<'idle'|'waiting'|'accepted'|'error'|'guide'>('idle')
+  const android = /Android/.test(navigator.userAgent)
+  if (isInstalledApp() || installed || (!kind && status === 'idle')) return null
+  function close() {
+    setOpen(false)
+    setStatus('idle')
+    if (!settings) dismiss()
+  }
   async function install() {
-    if (kind !== 'native') { setInstructions(true); return }
+    setOpen(true)
     const event = deferred
-    if (!event) return
+    if (!event) { setStatus('guide'); return }
     deferred = undefined
+    setStatus('waiting')
     try {
       await event.prompt()
-      await event.userChoice
-      dismiss()
-    } catch { setError(true); update() }
+      const choice = await event.userChoice
+      if (choice.outcome === 'dismissed') close()
+      else setStatus('accepted')
+    } catch { setStatus('error') }
+    update()
   }
-  return <section className="loam-tile loam-install-card" aria-label="Install LOAM">
+  const label = kind === 'native' ? 'Install LOAM' : 'How to install LOAM'
+  if (!open) return settings && kind ? <button type="button" className="loam-text-button" onClick={install}>{label}</button> : null
+  return <aside className="loam-tile loam-install-card" aria-label="Install LOAM">
+    <button className="install-close" type="button" aria-label="Dismiss installation" onClick={close}>×</button>
     <div className="flex items-center gap-3">
-      <img width="48" height="48" className="rounded-xl" src={import.meta.env.BASE_URL + 'logos/loam-192.png'} alt="" />
-      <h2>Add LOAM to your Home Screen</h2>
+      <img width="36" height="36" className="rounded-xl" src={import.meta.env.BASE_URL + 'logos/loam-192.png'} alt="" />
+      <h2>LOAM on your device</h2>
     </div>
-    {kind === 'ios' ? <>
-      <ol>
-        <li>Open this page in Safari and tap <strong>Share</strong>.</li>
+    {status === 'idle' ? <button className="loam-primary-button" type="button" onClick={install}>{label}</button>
+      : status === 'waiting' ? <p role="status">Confirm in your browser.</p>
+      : status === 'accepted' ? <p role="status">Installation requested. {android ? 'Check your apps for LOAM. If it’s missing from Home, press and hold its icon in Apps and drag it to Home.' : 'Check your device’s apps for LOAM.'}</p>
+      : kind === 'ios' ? <ol>
+        <li>In Safari, tap Share.</li>
         <li>Choose <strong>Add to Home Screen</strong>.</li>
         <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
-      </ol>
-      <p>Add LOAM while signed in. If the new app asks you to sign in, use the same account to load your synced work.</p>
-    </> : instructions && kind !== 'native' ? <p role="status">{kind === 'mac' ? 'In Safari on macOS Sonoma or later, choose File → Add to Dock, then Add.'
-      : 'In Firefox, open the browser menu and choose Install or Add to Home screen. Confirm in the browser.'}</p>
-      : <button className="loam-primary-button" type="button" onClick={install}>{kind === 'native' ? 'Install LOAM' : 'How to install LOAM'}</button>}
-    {!settings && <button className="loam-text-button" type="button" onClick={dismiss}>Not now</button>}
-  </section>
+      </ol> : <p role="status">
+        {status === 'error' && 'The install prompt couldn’t open. '}
+        {kind === 'mac' ? 'In Safari, choose File → Add to Dock, then Add.'
+          : /SamsungBrowser/.test(navigator.userAgent) ? 'Open the browser menu and choose Add page to → Home screen. Confirm when prompted.'
+          : 'Open the browser menu and choose Install app or Add to Home screen. Confirm when prompted.'}
+      </p>}
+  </aside>
 }

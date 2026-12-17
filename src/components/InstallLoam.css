@@ -17,3 +17,27 @@
 .loam-install-card li { padding-inline-start: .2rem; }
 .loam-install-card li::marker { color: var(--studio-ink); font-weight: 700; }
 .loam-install-card > button { justify-self: start; }
+
+.loam-studio .loam-install-card {
+  position: fixed;
+  z-index: 35;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100dvh - 124px - env(safe-area-inset-bottom));
+  overflow: auto;
+  padding: 16px;
+  background: var(--surface-lowest);
+  box-shadow: 0 10px 36px #07163430;
+}
+.loam-install-card h2 { padding-right: 32px; font-size: 1rem; }
+.loam-install-card .install-close {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 44px;
+  height: 44px;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.loam-install-card ol { grid-template-columns: minmax(0,1fr); }

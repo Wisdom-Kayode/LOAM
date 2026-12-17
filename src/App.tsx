@@ -286,6 +286,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
     return ideas.filter((i) => i.isDeleted)
   }, [ideas])
 
+  const [resolvedDark,setResolvedDark] = useState(profile.dark)
   // Sync theme and accent to document
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -294,7 +295,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
       document.documentElement.classList.toggle('dark', dark)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
       document.documentElement.dataset.accent = profile.accent
-      if (profile.dark !== dark) setProfile((current) => ({ ...current, dark }))
+      setResolvedDark(dark)
     }
     applyTheme()
     media.addEventListener('change', applyTheme)
@@ -475,7 +476,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
     setProfile({...profileDefault,...data.profile})
     setChatSessions(data.chat_sessions)
     if (data.tour && data.tour !== 'pending') setTour(null)
-  }, Boolean(selectedIdea || assistantOpen), storageError || blocked.current.size > 0)
+  }, Boolean(selectedIdea || (assistantOpen && assistantState === 'thinking') || replay), storageError || blocked.current.size > 0)
   const [copied, setCopied] = useState(false)
   const [confirmImport, setConfirmImport] = useState(false)
   const localIdeas = useMemo(() => email ? readStorage<Idea[]>(STORAGE_PREFIX,'ideas',[]).filter(i=>!/^[1-8]$/.test(i.id)) : [], [email])
@@ -483,9 +484,6 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
   const newIdeas = localIdeas.filter(i=>!ideas.some(current=>current.id===i.id))
   const newChats = localChats.filter(c=>!chatSessions.some(current=>current.id===c.id))
   if (sync.enabled && !sync.ready) return <main className="loam-entry" role="status"><p>Opening your account workspace…</p></main>
-  const retrySync = (choice:'cloud'|'local') => {
-    if (window.confirm(choice === 'cloud' ? 'Replace this browser’s account copy with the version saved online? Unsynced changes here will be lost.' : 'Replace the online version with this browser’s account copy? Other devices will receive this version.')) void sync.retry(choice)
-  }
 
   return (
     <div className="loam-studio">
@@ -498,7 +496,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
       )}
 
       <Modal preview={tour === 8} open={menuOpen} label="Studio navigation" className="loam-menu-dialog" onClose={() => setMenuOpen(false)}><aside className="loam-side-menu">
-        <div className="loam-screen-header"><LoamLogo dark={profile.dark} className="loam-drawer-wordmark" /><button type="button" className="loam-icon-button" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close" /></button></div>
+        <div className="loam-screen-header"><LoamLogo dark={resolvedDark} className="loam-drawer-wordmark" /><button type="button" className="loam-icon-button" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close" /></button></div>
         {([
           ['today', 'Home', 'today'], ['ideas', 'Ideas', 'lightbulb'],
           ['calendar', 'Calendar', 'calendar_month'], ['streak', 'Publishing rhythm', 'rhythm'],
@@ -532,20 +530,12 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
       </Modal>}
       <main className="loam-workspace">
         {!online && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
-        <div className="loam-screen-header"><button type="button" className="loam-logo-menu" aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" /></button><LoamLogo dark={profile.dark} className="loam-header-wordmark" /><button type="button" className="loam-icon-button reminder-bell" aria-label={due ? "Reminders due" : "Reminders"} onClick={() => setRemindersOpen(true)}><Bell size={21}/>{due && <i />}</button></div>
+        <div className="loam-screen-header"><button type="button" className="loam-logo-menu" aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" /></button><LoamLogo dark={resolvedDark} className="loam-header-wordmark" /><button type="button" className="loam-icon-button reminder-bell" aria-label={due ? "Reminders due" : "Reminders"} onClick={() => setRemindersOpen(true)}><Bell size={21}/>{due && <i />}</button></div>
         {sync.enabled && <section className="account-sync" aria-label="Account sync">
-          {sync.state==='other-tab' ? <p>Another tab changed your studio. Copy any unsaved text and reload before continuing.</p>
-            : sync.state==='conflict' ? <>
-              <p role="alert">This device and your account have different changes. Sync is paused. Save a copy before choosing a version.</p>
-              <button type="button" onClick={()=>sync.download('local')}>Download device copy</button>
-              <button type="button" onClick={()=>sync.download('cloud')}>Download account copy</button>
-              <button type="button" onClick={()=>retrySync('cloud')}>Use account version</button>
-              <button type="button" onClick={()=>retrySync('local')}>Use this device’s version</button>
-            </> : <>
-              <span role="status">{sync.state==='synced' ? 'Synced to account' : sync.state==='failed' ? 'Account sync failed. Changes may only be on this device.' : sync.state==='offline' ? 'Offline. Sync will retry when connected.' : 'Syncing…'}</span>
-              {sync.state!=='checking' && <button type="button" onClick={()=>void sync.retry()}>{sync.state==='failed' ? 'Retry sync' : 'Sync now'}</button>}
-            </>}
-          {sync.state==='synced' && !copied && (newIdeas.length>0 || newChats.length>0) && <button type="button" onClick={()=>setConfirmImport(true)}>Copy local work into my account</button>}
+          <span role="status" className={sync.state==='offline' || sync.state==='failed' ? '' : 'loam-sr-only'}>
+            {sync.state==='synced' ? 'Synced to account' : sync.state==='failed' ? 'Waiting to sync. LOAM will retry automatically.' : sync.state==='offline' ? 'Offline. Sync will retry when connected.' : 'Syncing…'}
+          </span>
+          {showSettings && sync.state==='synced' && !copied && (newIdeas.length>0 || newChats.length>0) && <button type="button" onClick={()=>setConfirmImport(true)}>Copy local work into my account</button>}
         </section>}
         {confirmImport && <Modal label="Copy local work" className="loam-modal" onClose={()=>setConfirmImport(false)}>
           <h2>Copy this browser’s local work?</h2>
