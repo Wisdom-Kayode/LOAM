@@ -37,6 +37,14 @@ const StreakScreen = retryableLazy(async () => ({ default: (await loadScreen(() 
 import { TodayScreen } from './screens/TodayScreen'
 const TrashScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/TrashScreen'))).TrashScreen }))
 
+function applyDocumentTheme(dark: boolean) {
+  const theme = dark ? 'dark' : 'light'
+  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.dataset.theme = theme
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', 'only ' + theme)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111b25' : '#f4f7ff')
+}
+
 const STORAGE_PREFIX = 'loam-v1'
 const LEGACY_PREFIX = 'seedspace-v2.1'
 
@@ -123,8 +131,7 @@ export default function App() {
 
   useEffect(() => {
     if ((session || local) && !entryPreview) return
-    document.documentElement.classList.toggle('dark', dark)
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    applyDocumentTheme(dark)
   }, [dark, local, session, entryPreview])
 
   const page = window.location.pathname.slice(import.meta.env.BASE_URL.length)
@@ -293,14 +300,21 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const applyTheme = () => {
       const dark = profile.themeMode === 'system' ? media.matches : profile.themeMode ? profile.themeMode === 'dark' : profile.dark
-      document.documentElement.classList.toggle('dark', dark)
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      applyDocumentTheme(dark)
       document.documentElement.dataset.accent = profile.accent
       setResolvedDark(dark)
     }
     applyTheme()
+    if (profile.themeMode !== 'system') return
+    const resume = () => { if (!document.hidden) applyTheme() }
     media.addEventListener('change', applyTheme)
-    return () => media.removeEventListener('change', applyTheme)
+    window.addEventListener('pageshow', applyTheme)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      media.removeEventListener('change', applyTheme)
+      window.removeEventListener('pageshow', applyTheme)
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [profile.dark, profile.themeMode, profile.accent])
 
   useEffect(() => {

@@ -528,7 +528,7 @@
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 :root {
-  color-scheme: light;
+  color-scheme: only light;
   --loam-feature: #6b4226;
   --loam-feature-text: #fbf6ec;
   --loam-nav: #3b2a1c;
@@ -541,7 +541,7 @@
 }
 
 [data-theme="dark"] {
-  color-scheme: dark;
+  color-scheme: only dark;
   --loam-feature-text: #f3e9da;
   --loam-nav-text: #f3e9da;
   --loam-amber: #f0a04b;

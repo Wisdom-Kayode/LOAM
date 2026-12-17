@@ -80,7 +80,7 @@ export function SettingsScreen({
         <div id="theme-mode" role="group" aria-label="Theme">
           {([['light','Light',Sun],['dark','Dark',Moon],['system','System',Monitor]] as const).map(([mode,label,Symbol]) =>
             <button type="button" key={mode} aria-pressed={(profile.themeMode ?? (profile.dark ? 'dark' : 'light')) === mode}
-              onClick={() => setProfile(current => ({ ...current, themeMode:mode, dark:mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark' }))}>
+              onClick={() => setProfile(current => ({ ...current, themeMode: mode, dark: mode === 'system' ? current.dark : mode === 'dark' }))}>
               <Symbol size={20}/>{label}
             </button>)}
         </div>
