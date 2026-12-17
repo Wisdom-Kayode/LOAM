@@ -473,6 +473,11 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
   }, [prefix, tourKey])
   useEffect(() => {
     if (tour === null) return
+    // Warm the two lazy screens before the tour needs their live targets.
+    if (tour === 0 && navigator.onLine) {
+      void import('./components/IdeaDrawer').catch(() => {})
+      void import('./screens/StreakScreen').catch(() => {})
+    }
     setShowSettings(false)
     setShowTrash(false)
     setActiveTab(tour === 6 ? 'streak' : 'today')
