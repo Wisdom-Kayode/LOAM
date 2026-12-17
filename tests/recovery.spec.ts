@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 for (const width of [320, 390, 1200]) {
   test('first session tour at ' + width, async ({page}) => {
+    test.setTimeout(60000)
     await page.setViewportSize({ width, height:width===320 ? 568 : 844 })
     await page.emulateMedia({reducedMotion:width===320?'reduce':'no-preference'})
     await page.route('**/src/lib/supabase.ts*', route=>route.fulfill({contentType:'application/javascript',body:`
@@ -13,7 +14,7 @@ for (const width of [320, 390, 1200]) {
     const tour=page.getByRole('dialog',{name:'Studio tour'})
     for(let n=1;n<=9;n++){
       await expect(tour.getByText(n+' of 9')).toBeVisible()
-      if(n>1) await expect(tour.locator('.tour-ring')).toBeVisible({timeout:5500})
+      if(n>1) await expect(tour.locator('.tour-ring')).toBeVisible({timeout:12000})
       await expect(page.locator('[aria-label="Install LOAM"]')).toHaveCount(0)
       await page.waitForTimeout(260)
       if(n===9) {

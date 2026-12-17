@@ -69,7 +69,7 @@ test('compact settings work at 320px with reduced motion and both themes', async
   await page.getByRole('button', { name: 'Open Settings' }).click()
   await page.getByRole('button',{name:'Dark',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.getByRole('button', { name: 'Slate accent' }).click()
+  await page.getByRole('button', { name: 'Sky accent' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
   await page.getByRole('button', { name: 'Increase weekly target' }).click()
   await expect(page.getByLabel('Weekly posting target')).toHaveValue('4')
