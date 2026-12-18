@@ -158,16 +158,26 @@ async function reconcile(local:Snapshot, remote:Snapshot, base?:Marks):Promise<S
     tour:remote.tour && remote.tour!=='pending' ? remote.tour : local.tour ?? remote.tour})
 }
 
-export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:boolean, blocked:boolean) {
+export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:boolean, blocked:boolean, paused=false) {
   const client=supabase
-  const enabled=prefix.startsWith('loam-account:') && !!client?.from
+  const enabled=!paused && prefix.startsWith('loam-account:') && !!client?.from
   const [fresh] = useState(()=>{
     try {return !['profile','ideas','chat_sessions','editing-draft','ai-composer'].some(k=>localStorage.getItem(prefix+':'+k)!==null)}
     catch {return false}
   })
   const owner=prefix.slice('loam-account:'.length)
   const [state,setState]=useState<State>(enabled?'loading':'offline')
-  const [ready,setReady]=useState(!enabled)
+  const [ready,setReady]=useState(()=>{
+    if (!enabled) return true
+    try {
+      const metadata = JSON.parse(localStorage.getItem(prefix + ':sync-v1') ?? 'null')
+      if (!Number.isInteger(metadata?.revision) || metadata.revision < 1) return false
+      cache(prefix)
+      return true
+    } catch {
+      return false
+    }
+  })
   const [received,setReceived]=useState(0)
   const current=useRef({apply,busy,blocked})
   current.current={apply,busy,blocked}

@@ -67,7 +67,27 @@ function readStorage<T>(prefix: string, key: string, fallback: T, blocked?: Set<
   }
 }
 
+// Read only identity from the SDK's existing session cache. This path opens
+// local records with sync, Padi, and account actions unavailable.
+function cachedWorkspaceOwner(): string | null {
+  try {
+    const url = new URL(window.location.href)
+    if (url.search || /access_token=|error=/.test(url.hash)) return null
+    const project = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0]
+    const persisted = JSON.parse(localStorage.getItem('sb-' + project + '-auth-token') ?? 'null')
+    const id = persisted?.user?.id
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return null
+    const prefix = 'loam-account:' + id
+    const marker = JSON.parse(localStorage.getItem(prefix + ':sync-v1') ?? 'null')
+    if (!Number.isInteger(marker?.revision) || marker.revision < 1 || !localStorage.getItem(prefix + ':profile')) return null
+    return id
+  } catch {
+    return null
+  }
+}
+
 export default function App() {
+  const [offlineOwner, setOfflineOwner] = useState(() => navigator.onLine ? null : cachedWorkspaceOwner())
   const [session, setSession] = useState<Session | null>(null)
   const [recovering, setRecovering] = useState(false)
   const [loading, setLoading] = useState(Boolean(supabase))
@@ -80,7 +100,7 @@ export default function App() {
   useEffect(() => {
     let restored = false
     let active = true
-    const tryHomeScreen = canRestoreHomeScreenSession() && !entryPreview
+    const tryHomeScreen = navigator.onLine && canRestoreHomeScreenSession() && !entryPreview
     function fail(error?: unknown) {
       if (!active || restored) return
       clearTimeout(timeout)
@@ -90,17 +110,22 @@ export default function App() {
       setStartupError(true)
     }
     const timeout = window.setTimeout(fail, 12000)
+    const cachedTimer = window.setTimeout(() => {
+      if (active && !restored) setOfflineOwner(cachedWorkspaceOwner())
+    }, 1500)
     const finish = (next: Session | null) => {
       if (!active) return
       restored = true
       clearTimeout(timeout)
       setSession(next)
+      if (next || navigator.onLine) setOfflineOwner(null)
       setLoading(false)
       setStartupError(false)
     }
     const subscription = supabase?.auth.onAuthStateChange((event, next) => {
       if (!active) return
       if (tryHomeScreen && !restored && !next && event === 'INITIAL_SESSION') return
+      if (event === 'SIGNED_OUT') setOfflineOwner(null)
       if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_OUT') setRecovering(event === 'PASSWORD_RECOVERY')
       if (event === 'SIGNED_IN' && next) {
         setEntryPreview(false)
@@ -117,8 +142,34 @@ export default function App() {
       }
     }).catch(fail)
     else finish(null)
-    return () => { active = false; clearTimeout(timeout); subscription?.unsubscribe() }
+    return () => { active = false; clearTimeout(timeout); clearTimeout(cachedTimer); subscription?.unsubscribe() }
   }, [])
+
+  useEffect(() => {
+    if (!offlineOwner || !supabase) return
+    let active = true
+    let inFlight = false
+    const reconnect = () => {
+      if (!navigator.onLine || inFlight) return
+      inFlight = true
+      void supabase!.auth.getSession().then(({ data, error }) => {
+        if (!active || error || !navigator.onLine) return
+        setSession(data.session)
+        setOfflineOwner(null)
+        setLoading(false)
+        setStartupError(false)
+      }).catch(() => {}).finally(() => { inFlight = false })
+    }
+    const timer = window.setInterval(() => { if (!document.hidden) reconnect() }, 10000)
+    window.addEventListener('online', reconnect)
+    window.addEventListener('focus', reconnect)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('focus', reconnect)
+    }
+  }, [offlineOwner])
 
   useEffect(() => {
     if (!session || recovering) return
@@ -132,25 +183,26 @@ export default function App() {
   }, [session, recovering])
 
   useEffect(() => {
-    if ((session || local) && !entryPreview) return
+    if ((session || offlineOwner || local) && !entryPreview) return
     applyDocumentTheme(dark)
-  }, [dark, local, session, entryPreview])
+  }, [dark, local, session, entryPreview, offlineOwner])
 
   const page = window.location.pathname.slice(import.meta.env.BASE_URL.length)
   const legal = !!contactEmail && (page === 'privacy' || page === 'terms')
   useLayoutEffect(() => {
-    if (!loading || legal) finishLaunch()
-  }, [loading, legal])
+    if (!loading || legal || offlineOwner) finishLaunch()
+  }, [loading, legal, offlineOwner])
   if (contactEmail && (page === 'privacy' || page === 'terms')) return <LegalScreen dark={dark} page={page} contact={contactEmail} />
-  if (loading) return null
-  if (startupError) return <main className="loam-entry"><h1>We could not open your account.</h1><p>Session initialization failed. Check your connection and try again.</p><button type="button" className="loam-primary-button" onClick={() => window.location.reload()}>Try again</button></main>
+  if (loading && !offlineOwner) return null
+  if (startupError && !offlineOwner) return <main className="loam-entry"><h1>We could not open your account.</h1><p>Session initialization failed. Check your connection and try again.</p><button type="button" className="loam-primary-button" onClick={() => window.location.reload()}>Try again</button></main>
   if (session && recovering) return <PasswordRecoveryScreen dark={dark} onFinish={() => setRecovering(false)} />
-  if ((session || local) && !entryPreview) {
-    const prefix = session ? 'loam-account:' + session.user.id : STORAGE_PREFIX
+  if ((session || offlineOwner || local) && !entryPreview) {
+    const owner = session?.user.id ?? offlineOwner
+    const prefix = owner ? 'loam-account:' + owner : STORAGE_PREFIX
     const user = session?.user
     const firstSignIn = !!user && Math.abs(Date.parse(user.last_sign_in_at ?? '') -
       Date.parse(user.email_confirmed_at || user.created_at)) < 60000
-    return <Workspace firstSignIn={firstSignIn} key={prefix} prefix={prefix} email={session?.user.email} accountName={user?.user_metadata.display_name || user?.user_metadata.full_name || user?.user_metadata.name} dark={dark}
+    return <Workspace firstSignIn={firstSignIn} key={prefix} prefix={prefix} offlineAccount={Boolean(offlineOwner && !session)} email={session?.user.email} accountName={user?.user_metadata.display_name || user?.user_metadata.full_name || user?.user_metadata.name} dark={dark}
       onDeleteAccount={session && supabase ? async () => {
         const client = supabase
         if (!client) return false
@@ -165,6 +217,7 @@ export default function App() {
         return true
       } : undefined}
       onExit={async () => {
+        if (offlineOwner && !session) return false
         if (session) {
           await clearHomeScreenSession()
           const result = await supabase?.auth.signOut({ scope: 'local' })
@@ -189,9 +242,10 @@ export default function App() {
     onOverview={() => setShowOverview(true)} />
 }
 
-function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDeleteAccount }: {
+function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, dark, onExit, onDeleteAccount }: {
   firstSignIn: boolean
   prefix: string
+  offlineAccount: boolean
   email?: string
   accountName?: unknown
   dark: boolean
@@ -499,7 +553,7 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
     setProfile({...profileDefault,...data.profile})
     setChatSessions(data.chat_sessions)
     if (data.tour && data.tour !== 'pending') setTour(null)
-  }, Boolean(selectedIdea || (assistantOpen && assistantState === 'thinking') || replay), storageError || blocked.current.size > 0)
+  }, Boolean(selectedIdea || (assistantOpen && assistantState === 'thinking') || replay), storageError || blocked.current.size > 0, offlineAccount)
   const [copied, setCopied] = useState(false)
   const [confirmImport, setConfirmImport] = useState(false)
   const localIdeas = useMemo(() => email ? readStorage<Idea[]>(STORAGE_PREFIX,'ideas',[]).filter(i=>!/^[1-8]$/.test(i.id)) : [], [email])
@@ -552,7 +606,8 @@ function Workspace({ firstSignIn, prefix, email, accountName, dark, onExit, onDe
         </button>)}
       </Modal>}
       <main className="loam-workspace">
-        {!online && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
+        {offlineAccount && <p className="loam-connection-banner" role="status">Using your account workspace on this device. Sync will resume after sign-in is restored.</p>}
+        {!online && !offlineAccount && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
         <div className="loam-screen-header"><button type="button" className="loam-logo-menu" aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" /></button><LoamLogo dark={resolvedDark} className="loam-header-wordmark" /><button type="button" className="loam-icon-button reminder-bell" aria-label={due ? "Reminders due" : "Reminders"} onClick={() => setRemindersOpen(true)}><Bell size={21}/>{due && <i />}</button></div>
         {sync.enabled && <section className="account-sync" aria-label="Account sync">
           <span role="status" className={sync.state==='offline' || sync.state==='failed' ? '' : 'loam-sr-only'}>

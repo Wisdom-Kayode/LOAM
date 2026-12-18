@@ -205,3 +205,34 @@ test('Trash uses its own loader and an explicit empty state',async({page})=>{
   finally {release()}
   await expect(page.getByText('Your trash is empty.')).toBeVisible()
 })
+
+test('offline launch can use the previously synced account while auth is unavailable', async ({page, request}) => {
+  const appModule = await (await request.get('/src/lib/supabase.ts')).text()
+  const target = appModule.match(/"VITE_SUPABASE_URL"\s*:\s*"([^"]+)"/)?.[1]
+  test.skip(!target, 'Requires the configured Vite dev app')
+  const authKey = 'sb-' + new URL(target!).hostname.split('.')[0] + '-auth-token'
+  await session(page, `async()=>navigator.onLine
+    ? {data:{session:{user:{id:'9218bbd7-4dc1-408d-8682-0192e33dedb5', email:'offline@example.invalid', user_metadata:{}}}}}
+    : new Promise(()=>{})`)
+  await page.addInitScript((key) => {
+    Object.defineProperty(navigator, 'onLine', {configurable: true, value: false})
+    const id = '9218bbd7-4dc1-408d-8682-0192e33dedb5'
+    const prefix = 'loam-account:' + id
+    localStorage.setItem(key, JSON.stringify({user: {id}, expires_at: 1}))
+    localStorage.setItem(prefix + ':sync-v1', JSON.stringify({revision: 1}))
+    localStorage.setItem(prefix + ':profile', JSON.stringify({name: 'Offline tester', weeklyGoal: 3}))
+    localStorage.setItem(prefix + ':ideas', JSON.stringify([
+      {id:'cached-idea', title:'Available offline', note:'Saved on this phone', tags:[], createdAt:'2026-12-15', status:'seed'},
+    ]))
+  }, authKey)
+  await page.goto('/#ideas')
+  await expect(page.getByText('Available offline',{exact:true})).toBeVisible()
+  await expect(page.getByText(/sync will resume after sign-in is restored/i)).toBeVisible()
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', {configurable: true, value: true})
+    window.dispatchEvent(new Event('online'))
+  })
+  await expect(page.getByText(/sync will resume after sign-in is restored/i)).toHaveCount(0)
+  await expect(page.getByText('Available offline',{exact:true})).toBeVisible()
+})

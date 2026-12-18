@@ -79,7 +79,14 @@ export function FlutterChart({ plot, children }: { plot: Plot; children: ReactNo
     }
     const theme = new MutationObserver(() => redraw.current())
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] })
+    let requested = false
     const upgrade = () => {
+      if (requested) return
+      if (!navigator.onLine) {
+        window.addEventListener('online', upgrade, { once: true })
+        return
+      }
+      requested = true
       void startEngine().then((loaded) => {
         if (stopped) return
         app = loaded
@@ -98,6 +105,7 @@ export function FlutterChart({ plot, children }: { plot: Plot; children: ReactNo
     return () => {
       stopped = true
       observer.disconnect()
+      window.removeEventListener('online', upgrade)
       theme.disconnect()
       host.removeEventListener('webglcontextlost', lost, true)
       redraw.current = () => {}

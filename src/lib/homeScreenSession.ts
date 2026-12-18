@@ -9,7 +9,7 @@ export function canRestoreHomeScreenSession() {
 }
 
 export async function restoreHomeScreenSession() {
-  if (!supabase || !canRestoreHomeScreenSession()) return null
+  if (!supabase || !navigator.onLine || !canRestoreHomeScreenSession()) return null
   try {
     const response = await fetch(endpoint, { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000) })
     if (!response.ok || response.status === 204) return null

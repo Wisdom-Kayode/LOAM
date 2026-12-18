@@ -195,3 +195,29 @@ test('cancelled navigation never locks Google submission',async({page})=>{
   await button.click()
   await expect(page.getByText('OAuth retry')).toBeVisible()
 })
+
+test('a synced workspace opens while its first cloud read is stalled', async ({page}) => {
+  const {connect} = accountStore()
+  await connect(page, 'owner')
+  await page.goto('/')
+  await synced(page)
+  await create(page, 'Cached on this device')
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('loam-account:owner:sync-v1') ?? 'null')?.revision
+  )).toBeGreaterThan(1)
+
+  await page.goto('/#ideas')
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**', async route => {
+    await blocked
+    await route.fallback()
+  })
+  try {
+    await page.reload()
+    await expect(page.getByText('Cached on this device', {exact: true}).first()).toBeVisible({timeout: 5000})
+    await expect(page.getByText('Opening your account workspace…')).toHaveCount(0)
+  } finally {
+    release()
+  }
+})
