@@ -16,3 +16,59 @@
   line-height: 1.5;
   min-block-size: 1.5em;
 }
+
+.loam-modal.loam-drawer {
+  inline-size: min(calc(100% - 24px), 34rem);
+  background: var(--studio-dialog-surface);
+}
+.loam-editor-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--loam-line);
+}
+.loam-drawer .loam-editor-header { background: var(--studio-dialog-surface); }
+.loam-editor-header h2 { font-size: 1rem; font-weight: 750; }
+.loam-editor-header > button:first-child { inline-size: 44px; block-size: 44px; }
+.loam-editor-header .loam-editor-avatar { position: absolute; inset-inline-end: 92px; }
+.loam-editor-save { min-height: 40px; padding-inline: 16px; }
+.loam-editor-body { display: grid; gap: 12px; padding: 14px 16px 16px; min-width: 0; }
+.loam-editor-body > *, .loam-editor-body label { min-width: 0; }
+.loam-editor-title {
+  padding: 8px 0; width: 100%; font-size: 1.25rem; font-weight: 750;
+  background: transparent; border: 0; border-bottom: 1px solid var(--loam-line);
+}
+.loam-drawer .loam-editor-title { border-radius: 0; }
+.loam-drawer textarea.loam-idea-notes { block-size: 6.5rem; }
+.loam-voice-tools { display: grid; gap: 6px; min-width: 0; }
+.loam-voice-tools button { min-height: 40px; }
+.loam-drawer .loam-draft-status { font-size: .75rem; }
+.loam-draft-status:empty { display: none; }
+.loam-editor-options { border-top: 1px solid var(--loam-line); }
+.loam-editor-options > summary { cursor: pointer; padding: 10px 0; font-size: .875rem; font-weight: 700; }
+.loam-editor-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.loam-editor-date-fields input { width: 100%; min-width: 0; min-height: 42px; font-size: 1rem; }
+.loam-editor-fields, .loam-editor-fields > label { display: grid; gap: 7px; min-width: 0; }
+.loam-editor-fields > label { font-size: .875rem; font-weight: 650; }
+.loam-editor-fields > label :is(input, textarea) {
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--loam-line);
+  background: var(--surface); font-size: 1rem; font-weight: 500;
+}
+.loam-editor-fields > label textarea { min-height: 54px; }
+.loam-editor-suggestions { display: flex; flex-wrap: wrap; gap: 5px; }
+.loam-editor-suggestions button { min-height: 34px; padding: 4px 9px; font-size: .75rem; }
+.loam-editor-checklist legend { padding-block: 5px; font-size: .875rem; font-weight: 750; }
+.loam-editor-checklist label { display: flex; align-items: center; gap: 9px; min-height: 40px; font-size: .875rem; }
+.loam-editor-checklist input { width: 18px; height: 18px; flex: none; accent-color: var(--studio-accent); }
+.loam-modal.loam-discard-modal {
+  width: min(calc(100% - 32px), 22rem); padding: 20px;
+  background: var(--studio-dialog-surface); box-shadow: 0 16px 48px #131c2c40;
+}
+.loam-discard-modal h2 { font-size: 1.15rem; font-weight: 800; margin-bottom: 6px; }
+.loam-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.loam-destructive-button {
+  min-height: 44px; padding: 6px 12px; border-radius: 999px;
+  background: var(--error); color: var(--on-error); font-size: .875rem; font-weight: 700;
+}

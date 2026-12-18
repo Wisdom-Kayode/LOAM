@@ -92,7 +92,7 @@ export default function App() {
   const [recovering, setRecovering] = useState(false)
   const [loading, setLoading] = useState(Boolean(supabase))
   const [local, setLocal] = useState(() => readStorage(STORAGE_PREFIX, 'local-open', false))
-  const [dark, setDark] = useState(() => readStorage(STORAGE_PREFIX, 'profile', profileDefault).dark)
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const [showOverview, setShowOverview] = useState(false)
   const [entryPreview, setEntryPreview] = useState(() => ['welcome', 'signup', 'login'].includes(new URLSearchParams(window.location.search).get('entry') ?? ''))
   const [startupError, setStartupError] = useState(false)
@@ -182,7 +182,7 @@ export default function App() {
     return () => { window.removeEventListener('focus', prepare); window.clearInterval(timer) }
   }, [session, recovering])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if ((session || offlineOwner || local) && !entryPreview) return
     applyDocumentTheme(dark)
   }, [dark, local, session, entryPreview, offlineOwner])
@@ -229,8 +229,12 @@ export default function App() {
         return true
       }} />
   }
+  const toggleEntryTheme = () => {
+    setDark(!dark)
+    try { localStorage.setItem('loam-launch-theme', dark ? 'light' : 'dark') } catch { /* The current theme is still active. */ }
+  }
   if (showOverview) {
-    return <LandingPage dark={dark} onToggleTheme={() => setDark(!dark)} onOpenStudio={() => setShowOverview(false)} />
+    return <LandingPage dark={dark} onToggleTheme={toggleEntryTheme} onOpenStudio={() => setShowOverview(false)} />
   }
   const hasLocalIdeas = !session && readStorage<Idea[]>(STORAGE_PREFIX, 'ideas', []).some(item => !/^[1-8]$/.test(item.id))
   return <StudioEntry onResumeLocal={hasLocalIdeas ? () => {
@@ -238,7 +242,7 @@ export default function App() {
     history.replaceState(null, '', window.location.pathname)
     setEntryPreview(false)
     setLocal(true)
-  } : undefined} dark={dark} onToggleTheme={() => setDark(!dark)}
+  } : undefined} dark={dark} onToggleTheme={toggleEntryTheme}
     onOverview={() => setShowOverview(true)} />
 }
 
@@ -350,13 +354,15 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     return ideas.filter((i) => i.isDeleted)
   }, [ideas])
 
-  const [resolvedDark,setResolvedDark] = useState(profile.dark)
-  // Sync theme and accent to document
-  useEffect(() => {
+  const [resolvedDark,setResolvedDark] = useState(() => profile.themeMode === 'system'
+    ? matchMedia('(prefers-color-scheme: dark)').matches : profile.themeMode ? profile.themeMode === 'dark' : profile.dark)
+  // Apply before revealing the workspace and seed the next launch.
+  useLayoutEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const applyTheme = () => {
       const dark = profile.themeMode === 'system' ? media.matches : profile.themeMode ? profile.themeMode === 'dark' : profile.dark
       applyDocumentTheme(dark)
+      try { localStorage.setItem('loam-launch-theme', profile.themeMode ?? (profile.dark ? 'dark' : 'light')) } catch { /* The current theme is still active. */ }
       document.documentElement.dataset.accent = profile.accent
       setResolvedDark(dark)
     }
@@ -560,7 +566,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const localChats = useMemo(() => email ? readStorage<ChatSession[]>(STORAGE_PREFIX,'chat_sessions',[]).filter(c=>!/^session-[1-3]$/.test(c.id)) : [], [email])
   const newIdeas = localIdeas.filter(i=>!ideas.some(current=>current.id===i.id))
   const newChats = localChats.filter(c=>!chatSessions.some(current=>current.id===c.id))
-  if (sync.enabled && !sync.ready) return <main className="loam-entry" role="status"><p>Opening your account workspace…</p></main>
+  if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading" role="status"><span aria-hidden="true" className="loam-skeleton loam-skeleton-text" /><p>Opening your workspace…</p></main>
 
   return (
     <div className="loam-studio">
@@ -689,10 +695,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                 ideas={activeIdeas}
                 onSelectIdea={setSelectedIdea}
                 onScheduleIdea={(date, ideaOrNew) => {
-                  if (typeof ideaOrNew === 'string') {
+                  if ('ideaId' in ideaOrNew) {
                     // Pick existing idea by id
                     setIdeas((all) =>
-                      all.map((i) => (i.id === ideaOrNew ? { ...i, scheduledFor: date } : i))
+                      all.map((i) => (i.id === ideaOrNew.ideaId ? { ...i, scheduledFor: date, scheduledTime: ideaOrNew.time || undefined, reminderAt: ideaOrNew.reminderAt ?? i.reminderAt } : i))
                     )
                   } else {
                     // Create new planned idea
@@ -705,6 +711,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                       createdAt: localDate(),
                       scheduledFor: date,
                       scheduledTime: ideaOrNew.time || undefined,
+                      reminderAt: ideaOrNew.reminderAt,
                     }
                     setIdeas((all) => [recordIdeaWork(newIdea), ...all])
                   }

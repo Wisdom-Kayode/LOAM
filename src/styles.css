@@ -1285,3 +1285,21 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .rhythm-card input[type="number"] { appearance: textfield; }
 .rhythm-card input[type="number"]::-webkit-inner-spin-button,
 .rhythm-card input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+.loam-loading-screen[data-loading="editor"], .loam-workspace-loading {
+  position: fixed;
+  z-index: 64;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: min(calc(100% - 32px), 28rem);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--loam-line);
+  border-radius: var(--loam-radius);
+  background: var(--studio-dialog-surface);
+  box-shadow: 0 0 0 100vmax #1c151166;
+}
+.loam-editor-loading-label { font-size: .875rem; font-weight: 700; }
+
+.loam-workspace-loading { display: grid; gap: 10px; color: var(--fg); box-shadow: 0 8px 28px #18263818; }

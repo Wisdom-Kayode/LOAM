@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { Idea } from '../types'
+import type { Idea, ScheduledPost } from '../types'
 import { PlanDateModal } from '../components/PlanDateModal'
 import { SwipeableCard } from '../components/SwipeableCard'
 import { getEventUrgency, getUrgencyBadge, localDate } from '../lib/planning'
@@ -13,7 +13,7 @@ export function CalendarScreen({
   onCapture: () => void
   ideas: Idea[]
   onSelectIdea: (idea: Idea) => void
-  onScheduleIdea: (date: string, ideaOrNew: string | { title: string; note: string; time: string }) => void
+  onScheduleIdea: (date: string, ideaOrNew: ScheduledPost) => void
   onSwipeComplete: (id: string) => void
   onSwipeDelete: (id: string) => void
 }) {

@@ -79,3 +79,7 @@ export interface ChatSession {
   messages: ChatMessage[]
 }
 
+
+export type ScheduledPost =
+  | { ideaId: string; time: string; reminderAt?: string }
+  | { title: string; note: string; time: string; reminderAt?: string }

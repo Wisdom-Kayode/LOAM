@@ -1,5 +1,6 @@
 /* Keep stored accent IDs compatible with existing synced profiles. */
 :root, :root[data-accent="sage"] {
+  --studio-dialog-surface: #fbfcff;
   --studio-accent: #38734e;
   --studio-highlight: #7ec496;
 }
@@ -24,6 +25,7 @@
 }
 :root[data-theme="dark"] {
   --studio-ink: var(--studio-highlight);
+  --studio-dialog-surface: #1c2a38;
 }
 .loam-studio, .loam-entry {
   background-image: radial-gradient(ellipse at 100% 30%, var(--studio-tint), transparent 45%),

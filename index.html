@@ -20,15 +20,40 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/logos/loam-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#f4f7ff" />
+    <script>
+      (() => {
+        let mode
+        try {
+          mode = localStorage.getItem('loam-launch-theme')
+          if (!mode) {
+            let owner
+            try {
+              const project = new URL('%VITE_SUPABASE_URL%').hostname.split('.')[0]
+              owner = JSON.parse(localStorage.getItem('sb-' + project + '-auth-token'))?.user?.id
+            } catch {}
+            const prefix = owner ? 'loam-account:' + owner : 'loam-v1'
+            const profile = JSON.parse(localStorage.getItem(prefix + ':profile'))
+            mode = profile?.themeMode ?? (profile?.dark === true ? 'dark' : 'light')
+          }
+        } catch {}
+        const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        const theme = dark ? 'dark' : 'light'
+        document.documentElement.dataset.theme = theme
+        document.documentElement.classList.toggle('dark', dark)
+        const samsung = /SamsungBrowser\//.test(navigator.userAgent)
+        document.querySelector('meta[name="color-scheme"]').content = samsung ? 'light dark' : 'only ' + theme
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#111b25' : '#f4f7ff'
+      })()
+    </script>
     <link
       id="loam-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Code+Pro:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
-      html { background: #f4f7ff; }
-      @media (prefers-color-scheme:dark) { html { background: #111b25; } }
+      html { background: #f4f7ff; color-scheme: only light; }
+      html[data-theme="dark"] { background: #111b25; color-scheme: only dark; }
       #boot-splash {
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center;
         color:#192b36; font:16px/1.5 system-ui,sans-serif; text-align:center;
@@ -62,19 +87,21 @@
         #boot-splash,.boot-logo,.boot-logo::after { animation:none; transition:none }
         #boot-splash:not([data-watchdog]) > .boot-logo { animation:boot-hide 0s 15s forwards !important }
       }
-      @media (prefers-color-scheme:dark) {
-        #boot-splash { color:#f2f7ff; background-color:#111b25;
-          background-image:radial-gradient(ellipse at 15% 92%,#194161,transparent 62%),radial-gradient(ellipse at 90% 5%,#154c42,transparent 62%) }
+      #boot-splash .boot-logo-dark { display:none }
+      html[data-theme="dark"] #boot-splash .boot-logo-light { display:none }
+      html[data-theme="dark"] #boot-splash .boot-logo-dark { display:block }
+      html[data-theme="dark"] #boot-splash {
+        color:#f2f7ff; background-color:#111b25;
+        background-image:radial-gradient(ellipse at 15% 92%,#194161,transparent 62%),
+          radial-gradient(ellipse at 90% 5%,#154c42,transparent 62%);
       }
     </style>
   </head>
   <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
     <div id="boot-splash">
       <div class="boot-logo" role="status" aria-label="Opening Loam">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="/logos/loam-wordmark-dark.svg" />
-          <img src="/logos/loam-wordmark-light.svg" alt="LOAM" width="226" height="86" />
-        </picture>
+        <img class="boot-logo-light" src="/logos/loam-wordmark-light.svg" alt="LOAM" width="226" height="86" />
+        <img class="boot-logo-dark" src="/logos/loam-wordmark-dark.svg" alt="LOAM" width="226" height="86" />
       </div>
       <div id="boot-recovery" role="alert" hidden>
         <h1>LOAM couldn’t start</h1>

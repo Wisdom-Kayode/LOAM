@@ -79,13 +79,22 @@ export function IdeaDrawer({
   const [development, setDevelopment] = useState<'angle' | 'research' | 'related' | null>(null)
   const [drawerTab, setDrawerTab] = useState<'details' | 'ai'>('details')
 
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const discardDraft = () => {
+    dirty.current = false
+    try { localStorage.removeItem(storageKey); window.dispatchEvent(new Event('loam-workspace-change')) } catch { /* no content is transmitted */ }
+    onClose()
+  }
+
   const closeSafely = () => {
     if (isRecording) { setAiError('Stop your recording before closing.'); return }
     let recovered = false
     try { recovered = Boolean(localStorage.getItem(storageKey)) } catch { /* fall back to in-memory comparison */ }
-    if ((recovered || JSON.stringify(draft) !== JSON.stringify(idea)) && !window.confirm('Discard unsaved changes to this idea?')) return
-    try { localStorage.removeItem(storageKey); window.dispatchEvent(new Event('loam-workspace-change')) } catch { /* no content is transmitted */ }
-    onClose()
+    if (recovered || dirty.current || JSON.stringify(draft) !== JSON.stringify(idea)) {
+      setConfirmDiscard(true)
+      return
+    }
+    discardDraft()
   }
 
   // Speech-to-text state
@@ -266,10 +275,10 @@ export function IdeaDrawer({
   }
 
 
-  return (
+  return (<>
     <Modal preview={preview} label={isNew ? "New idea" : "Edit idea"} className="loam-modal loam-drawer" onClose={closeSafely}>
       <div className="flex min-h-full flex-col">
-        <header className="px-page-margin py-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between">
+        <header className="loam-editor-header">
           <button
             type="button"
             aria-label="Close idea"
@@ -281,12 +290,10 @@ export function IdeaDrawer({
           {!preview && !['idle', 'greeting'].includes(activity) && <span className="loam-editor-avatar" data-state={activity} data-animate={animate} role="status" aria-label={activity}>
             <AssistantAvatar state={activity} />
           </span>}
-          <span className="font-mono text-mono-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border border-light-primary/30 text-light-primary dark:text-dark-primary">
-            {draft.status.toUpperCase()}
-          </span>
+          <h2>{isNew ? "New idea" : "Edit idea"}</h2>
           <button
             type="button"
-            className="tap-feedback px-gutter-md py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+            className="loam-primary-button loam-editor-save"
             disabled={isRecording || (!draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
             onClick={() => onSave({ ...draft, title: draft.title.trim() || draft.note.trim().slice(0, 80) || 'Voice idea', updatedAt: new Date().toISOString() })}
           >
@@ -294,40 +301,36 @@ export function IdeaDrawer({
           </button>
         </header>
 
-        <div className="p-page-margin flex flex-col gap-gutter-lg flex-1">
+        <div className="loam-editor-body">
           {saveError && <p role="alert">{saveError}</p>}
           {assistantState === 'offline' && <p role="status">Offline. Reconnect to generate a script.</p>}
-          {!preview && <p role="status" className="loam-muted loam-draft-status">{draftPersistence}</p>}
           {aiError && <p role="alert">{aiError}</p>}
           <div data-tour={preview ? "methods" : undefined} className={preview ? undefined : "contents"}>
           <input
-            className="w-full font-headline text-display-lg-mobile bg-transparent border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs outline-none text-light-on-surface dark:text-dark-on-surface"
+            className="loam-editor-title"
             aria-label="Idea title"
-            placeholder={preview ? "Idea title" : "Optional title. A rough thought is enough."}
+            placeholder="Idea title (optional)"
             maxLength={200}
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
 
-          {!isNew && <section className="loam-tile loam-preferences">
-            <h2 className="text-title-md">Pick up where you left off</h2>
-            <label>Your next small step<input maxLength={200} value={draft.nextStep ?? ''} placeholder="Add one example, choose a hook, record the opening..."
-              onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
-            <div className="flex flex-wrap gap-2">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-inverse-button" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
-            <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
-            <label>Remind me when I return after<input type="datetime-local" value={draft.reminderAt ?? ''} onChange={(event) => setDraft((current) => ({ ...current, reminderAt: event.target.value }))} /></label>
-            <p className="loam-muted">This reminder appears in Loam when you return. Clear the date to pause it.</p>
-            <label>Transcript or notes from your recording<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>
-            <p className="loam-muted">Keep the original recording below. Saved recordings are not automatically transcribed yet.</p>
-            <h3>Ready to film</h3>
-            {['Opening chosen', 'Example prepared', 'Shot setup ready', 'First take recorded'].map((item) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {item}</label>)}
-          </section>}
+          {drawerTab === 'details' && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Notes
+                </span>
+                <textarea
+                  className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  rows={4}
+                  placeholder="What’s the idea?"
+                  value={draft.note}
+                  onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                />
+              </label>
 
-          {/* Quick Capture Voice Toolbar: Speech-to-Text & Voice Recording */}
-          <div className="p-3 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container flex flex-col gap-2">
-            <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
-              Voice capture
-            </span>
+          )}
+          <div className="loam-voice-tools">
             <div className="flex items-center gap-2">
               {/* 2.1: Speech-to-text toggle */}
               <button
@@ -380,6 +383,7 @@ export function IdeaDrawer({
           </div>
 
           </div>
+          {!preview && <p role="status" className="loam-muted loam-draft-status">{draftPersistence}</p>}
           {/* Drawer Tabs */}
           <div className="flex gap-gutter-lg border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-xs">
             <button
@@ -409,19 +413,6 @@ export function IdeaDrawer({
             <div className="flex flex-col gap-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Notes
-                </span>
-                <textarea
-                  className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
-                  rows={4}
-                  placeholder="Capture the details before they disappear..."
-                  value={draft.note}
-                  onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-                />
-              </label>
-
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   STAGE
                 </span>
                 <select
@@ -436,7 +427,8 @@ export function IdeaDrawer({
                 </select>
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <details className="loam-editor-options"><summary>Schedule</summary>
+              <div className="loam-editor-date-fields">
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     DATE
@@ -461,6 +453,21 @@ export function IdeaDrawer({
                   />
                 </label>
               </div>
+
+              </details>
+          {!isNew && <details className="loam-editor-options"><summary>Develop this idea</summary>
+            <div className="loam-editor-fields">
+            <label>Your next small step<input maxLength={200} value={draft.nextStep ?? ''} placeholder="Choose a hook or add an example"
+              onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
+            <div className="loam-editor-suggestions">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-inverse-button" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
+            <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
+            <label>Reminder<input type="datetime-local" value={draft.reminderAt ?? ''} onChange={(event) => setDraft((current) => ({ ...current, reminderAt: event.target.value }))} /></label>
+            <label>Recording transcript<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>
+            <fieldset className="loam-editor-checklist"><legend>Ready to film</legend>
+            {['Opening chosen', 'Example prepared', 'Shot setup ready', 'First take recorded'].map((item) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {item}</label>)}
+            </fieldset>
+            </div>
+          </details>}
 
               {!isNew && (
                 <div className="pt-gutter-md">
@@ -528,5 +535,13 @@ export function IdeaDrawer({
         </div>
       </div>
     </Modal>
-  )
+    {confirmDiscard && <Modal label="Discard changes?" className="loam-modal loam-discard-modal" onClose={() => setConfirmDiscard(false)}>
+      <h2>Discard changes?</h2>
+      <p className="loam-muted">Your edits in this window will be lost.</p>
+      <div className="loam-confirm-actions">
+        <button type="button" autoFocus className="loam-inverse-button" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+        <button type="button" className="loam-destructive-button" onClick={discardDraft}>Discard changes</button>
+      </div>
+    </Modal>}
+  </>)
 }

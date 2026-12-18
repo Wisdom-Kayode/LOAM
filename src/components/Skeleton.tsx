@@ -17,7 +17,7 @@ export function ScreenSkeleton({ label = 'Loading your studio', variant }: { lab
     return () => clearTimeout(timer)
   }, [])
   return <section className="loam-loading-screen" data-loading={variant} role="status" aria-label={label} aria-busy="true">
-    <span className="loam-sr-only">{label}</span>
+    <span className={variant === 'editor' ? 'loam-editor-loading-label' : 'loam-sr-only'}>{label}</span>
     <Skeleton className="loam-skeleton-heading" />
     {slow && <p>Still loading. Check your connection. If this takes too long, you’ll be able to retry.</p>}
     {variant === 'calendar' && <>

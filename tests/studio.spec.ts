@@ -186,6 +186,7 @@ test('calendar creates and reopens a scheduled post and tracks a posted edit',as
   await expect(page.getByText('Studio schedule test')).toBeVisible()
   await page.reload()
   await page.getByText('Studio schedule test').click()
+  await page.getByText('Schedule', {exact:true}).click()
   await expect(page.locator('input[type=time]')).toHaveValue('14:30')
   await page.getByLabel('Idea title').fill('Revised schedule')
   await page.getByRole('dialog').getByRole('combobox').selectOption('posted')
