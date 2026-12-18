@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "${VERCEL_GIT_COMMIT_REF:-}" != "codex/flutter-web" && "${LOAM_BUILD_FLUTTER_PREVIEW:-}" != "1" ]]; then
+ref="${VERCEL_GIT_COMMIT_REF:-}"
+target="${VERCEL_ENV:-}"
+if [[ "$ref" != "codex/flutter-web" && ( "$ref" != "main" || "$target" != "production" ) && "${LOAM_BUILD_FLUTTER_PREVIEW:-}" != "1" ]]; then
   exec npm run build
 fi
 

@@ -2,7 +2,7 @@
 
 This branch embeds one Flutter Web runtime in the existing PWA. Flutter draws the publishing charts on Today and Publishing Rhythm. React still owns routing, the accessible chart labels, account sign-in and sync, the Idea Bank, Calendar, voice capture, Padi, installation, and the service worker.
 
-The SVG chart remains visible until Flutter paints a frame. If Flutter cannot load, the SVG is still available. Flutter is loaded as the chart enters the viewport. The PWA shell does not precache the Flutter engine, so installation and the existing offline cache do not depend on a large renderer download. The default web build excludes the Flutter component.
+The SVG chart remains visible until Flutter paints a frame. If Flutter cannot load, the SVG is still available. Flutter is loaded as the chart enters the viewport. The PWA shell does not precache the Flutter engine, so installation and the existing offline cache do not depend on a large renderer download. Normal local builds exclude the Flutter component unless enabled explicitly. Vercel production builds on main and the Flutter Web preview branch include it.
 
 ## Build and run the preview
 
@@ -25,4 +25,4 @@ Use the same HTTPS preview origin for install and test. On Android, install from
 
 Verify that the Flutter charts match in Light, Dark, and System; both Today tiles reach Publishing Rhythm; returning from Calendar or Settings redraws the chart; and an offline relaunch still shows the SVG chart. Verify sign-in with a disposable account, synced ideas, voice recording and playback, Padi, scheduling, and saved history before considering a production rollout. Vercel preview access must allow both browsing and standalone launch. Use a preview-specific Google redirect only if needed for a complete sign-in test.
 
-This branch is the first migration slice. Physical Home Screen testing gates promotion to production.
+This is the first migration slice. Physical Home Screen verification on Android and iPhone 16 follows the production release.
