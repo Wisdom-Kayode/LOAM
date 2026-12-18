@@ -1,3 +1,4 @@
+import { FlutterChart } from './FlutterChart'
 import type { monthlyRhythm } from '../lib/monthlyRhythm'
 
 type Comparison = ReturnType<typeof monthlyRhythm>
@@ -10,12 +11,19 @@ export function MonthlyChart({ comparison, compact = false }: { comparison: Comp
     return month.values.map((score, day) =>
       `${4 + day / Math.max(current.length, previous.length) * (width - 8)},${height - 4 - score / 100 * (height - 8)}`).join(' ')
   }
-  return <svg className="rhythm-chart" viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="none">
+  const fallback = <svg className="rhythm-chart" viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="none">
     {!compact && [4, height / 2, height - 4].map(y =>
       <path key={y} d={`M4 ${y}H${width - 4}`} className="rhythm-chart-grid" />)}
     {previous.hasHistory && <polyline points={points(previous)} className="rhythm-chart-previous" />}
     <polyline points={points(current)} className="rhythm-chart-current" />
   </svg>
+  if (import.meta.env.VITE_LOAM_FLUTTER_WEB !== '1') return fallback
+  return <FlutterChart plot={{
+    current: current.values,
+    previous: previous.hasHistory ? previous.values : [],
+    days: Math.max(current.length, previous.length),
+    compact,
+  }}>{fallback}</FlutterChart>
 }
 
 export function MonthlyRhythm({ comparison }: { comparison: Comparison }) {

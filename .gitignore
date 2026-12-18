@@ -79,3 +79,5 @@ desktop.ini
 
 /test-results/
 /playwright-report/
+
+/public/flutter-ui/

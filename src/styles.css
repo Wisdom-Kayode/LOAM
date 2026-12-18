@@ -1277,3 +1277,11 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .rhythm-chart-grid { stroke: var(--loam-line); }
 .rhythm-chart-current { stroke: var(--loam-feature); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .rhythm-chart-previous { stroke: var(--on-surface-variant); stroke-width: 1.5; stroke-dasharray: 4 4; }
+
+.loam-flutter-chart { position: relative; }
+.loam-flutter-chart-surface { position: absolute; inset: 0; pointer-events: none; }
+.loam-flutter-chart-surface[data-rendered="true"] + .rhythm-chart { visibility: hidden; }
+
+.rhythm-card input[type="number"] { appearance: textfield; }
+.rhythm-card input[type="number"]::-webkit-inner-spin-button,
+.rhythm-card input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
