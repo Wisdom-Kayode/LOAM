@@ -1,0 +1,99 @@
+
+.loam-chat .loam-chat-user {
+  max-inline-size: min(88%, 35rem);
+  padding: 10px 14px;
+  border-radius: 16px 16px 5px 16px;
+  background: var(--studio-accent);
+  color: #fff;
+  white-space: pre-wrap;
+  font-size: .9375rem;
+  line-height: 1.5;
+}
+.loam-chat-reply {
+  display: grid;
+  gap: 12px;
+  align-self: start;
+  inline-size: min(100%, 41rem);
+  padding: clamp(12px, 4vw, 18px);
+  border: 1px solid var(--loam-line);
+  border-radius: 5px 16px 16px 16px;
+  background: var(--studio-dialog-surface);
+  color: var(--fg);
+}
+.loam-chat-reply > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: .875rem;
+}
+.loam-chat-reply > header > span { color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.loam-reply-text, .loam-reply-text > section, .loam-reply-hook {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.loam-reply-text { gap: 14px; }
+.loam-reply-text, .loam-reply-hook { font-size: 1rem; line-height: 1.55; }
+.loam-reply-text h3, .loam-reply-hook h3 { font-size: 1rem; line-height: 1.3; font-weight: 800; }
+.loam-reply-text p, .loam-reply-hook p { white-space: pre-line; overflow-wrap: anywhere; }
+.loam-reply-text strong, .loam-reply-text em { font-weight: 750; }
+.loam-reply-text em { font-style: normal; }
+.loam-reply-hook {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--studio-ink);
+  border-radius: 10px;
+  background: var(--studio-tint);
+}
+.loam-reply-text :is(ul, ol) { display: grid; gap: 6px; padding-inline-start: 1.25rem; }
+.loam-reply-text ul { list-style: disc; }
+.loam-reply-text ol { list-style: decimal; }
+.loam-reply-text li::marker { color: var(--studio-ink); font-weight: 700; }
+.loam-reply-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--loam-line);
+}
+.loam-reply-actions button { padding-inline: 8px; border: 1px solid var(--loam-line); font-size: .8125rem; }
+.loam-chat-starters, .loam-chat-starters > div { display: grid; gap: 8px; }
+.loam-chat-starters h2, .loam-chat-list-title { font-size: 1rem; line-height: 1.35; font-weight: 800; }
+.loam-chat-starters p { line-height: 1.5; font-size: .9375rem; }
+.loam-chat-starters > .loam-primary-button { justify-self: start; }
+.loam-chat-starters > div { display: flex; flex-wrap: wrap; }
+.loam-chat-starters > div button {
+  min-block-size: 44px;
+  padding: 5px 12px;
+  border: 1px solid var(--loam-line);
+  border-radius: 999px;
+  background: var(--studio-dialog-surface);
+  text-align: start;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.loam-chat-session {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--loam-line);
+  border-radius: 14px;
+  background: var(--studio-dialog-surface);
+  text-align: start;
+}
+.loam-chat-session > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.loam-chat-session h3 { font-size: 1rem; font-weight: 750; }
+.loam-chat-session span, .loam-chat-session p { color: var(--on-surface-variant); font-size: .875rem; }
+
+.loam-assistant-sheet:has(.loam-chat) .loam-sheet-avatar {
+  flex-direction: row;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.loam-assistant-sheet:has(.loam-chat) .loam-sheet-avatar .loam-avatar-svg { width: 42px; height: 42px; }
+.loam-assistant-sheet:has(.loam-chat) { scroll-padding-block-end: 64px; }
+.loam-assistant-sheet .loam-chat .composer-bar {
+  background: var(--studio-dialog-surface);
+  border-color: var(--loam-line);
+}

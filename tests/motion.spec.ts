@@ -6,7 +6,7 @@ const sizes = [[360,800],[390,844],[768,1024],[1366,768],[1440,900]]
 const gallery = process.env.LOAM_SCREENSHOTS
 if (gallery) mkdirSync(gallery,{recursive:true})
 
-async function controlledAccount(page: Page) {
+async function controlledAccount(page: Page, reply = 'Open with the moment the workshop went quiet. Then explain what changed.') {
   await page.route('**/src/lib/supabase.ts*',route => route.fulfill({contentType:'application/javascript',body:`
     const user={id:'motion',email:'studio@example.invalid',user_metadata:{display_name:'Alex'}}
     let notify
@@ -17,7 +17,7 @@ async function controlledAccount(page: Page) {
       signInWithPassword:async()=>{sessionStorage.setItem('fixture','yes');notify('SIGNED_IN',session());return {data:{session:session()},error:null}},
       signOut:async()=>{sessionStorage.removeItem('fixture');notify('SIGNED_OUT',null);return {error:null}},
       updateUser:async({data})=>{user.user_metadata=data;return {error:null}}
-    },functions:{invoke:async()=>{await new Promise(r=>setTimeout(r,400));return {data:{text:'Open with the moment the workshop went quiet. Then explain what changed.'}}}}}
+    },functions:{invoke:async()=>{await new Promise(r=>setTimeout(r,400));return {data:{text:${JSON.stringify(reply)}}}}}}
   `}))
 }
 
@@ -257,3 +257,52 @@ test('missing assistant service keeps the message and permits retry',async({page
   await page.getByRole('button',{name:/retry|try again/i}).click()
   await expect(page.getByText('Service restored')).toBeVisible()
 })
+
+for (const dark of [false, true]) {
+  test(`Padi starters and structured replies are readable in ${dark ? 'dark' : 'light'} mode`, async ({page}, testInfo) => {
+    await page.setViewportSize({width: 360, height: 800})
+    const response = [
+      '### Concept', 'Show how a single change made the workshop easier to follow.',
+      '', '**Hook:** “I changed **one thing** about this workshop.”',
+      '', 'Shot list:', '1. Start with the empty room.', '2. Show the before and after.',
+      '', 'Next step: Record *one short take*.',
+    ].join('\n')
+    await controlledAccount(page, response)
+    await page.addInitScript((theme) => {
+      sessionStorage.setItem('fixture', 'yes')
+      localStorage.setItem('loam-account:motion:profile', JSON.stringify({themeMode: theme}))
+    }, dark ? 'dark' : 'light')
+    await page.goto('/')
+    await page.getByRole('button', {name: 'Open AI helper'}).click()
+    const sheet = page.getByRole('dialog', {name: 'AI helper'})
+    await expect(sheet.getByText(/Write an opening hook, plan what to film/)).toBeVisible({timeout: 15000})
+    await expect(page.locator('html')).toHaveAttribute('data-theme', dark ? 'dark' : 'light')
+    await sheet.getByRole('button', {name: 'Start a conversation'}).click()
+    await sheet.getByRole('button', {name: 'Find an opening hook'}).click()
+    const message = sheet.getByRole('textbox', {name: 'Message'})
+    await expect(message).toHaveValue(/^Help me write an opening hook/)
+    await expect(sheet.locator('.loam-chat-reply')).toHaveCount(0)
+    await message.fill('Help me introduce the workshop.')
+    await sheet.getByRole('button', {name: 'Send message'}).click()
+
+    const reply = sheet.locator('.loam-chat-reply')
+    await expect(reply.getByRole('heading', {name: 'Concept'})).toBeVisible()
+    const hook = reply.locator('.loam-reply-hook')
+    await expect(hook.getByRole('heading', {name: 'Opening hook'})).toBeVisible()
+    await expect(hook.locator('strong')).toHaveText('one thing')
+    await expect(reply.getByRole('listitem')).toHaveCount(2)
+    await expect(reply.locator('em')).toHaveCSS('font-style', 'normal')
+    await expect(reply.locator('li').first()).toHaveCSS('font-size', '16px')
+    await expect(reply).not.toContainText('**')
+    await expect.poll(() => sheet.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await sheet.getByRole('button', {name: 'Full screen'}).click()
+    await page.screenshot({animations: 'disabled', path: testInfo.outputPath('padi-reply.png')})
+    await page.reload()
+    await page.getByRole('button', {name: 'Open AI helper'}).click()
+    await expect(hook).toContainText('I changed one thing about this workshop.')
+    await sheet.getByRole('button', {name: 'Open as script draft'}).click()
+    const editor = page.getByRole('dialog', {name: 'New idea'})
+    await editor.getByRole('button', {name: 'Script', exact: true}).click()
+    await expect(editor.getByRole('textbox', {name: 'Script', exact: true})).toHaveValue(response)
+  })
+}

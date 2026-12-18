@@ -32,11 +32,12 @@ class PlotData {
   );
 
   Offset point(int index, num value, Size size) {
+    const side = 8.0;
     const padding = 4.0;
-    final width = math.max(0.0, size.width - 2 * padding);
+    final width = math.max(0.0, size.width - 2 * side);
     final height = math.max(0.0, size.height - 2 * padding);
     return Offset(
-      padding + width * index / math.max(days, 1),
+      side + width * index / math.max(days, 1),
       padding + height * (1 - value.clamp(0, 100) / 100),
     );
   }
@@ -48,31 +49,63 @@ class RhythmPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width < 8 || size.height < 8) return;
+    if (size.width < 16 || size.height < 8) return;
     if (!data.compact) {
-      for (final value in [0, 50, 100]) {
+      for (final value in [0, 25, 50, 75, 100]) {
         final y = data.point(0, value, size).dy;
         canvas.drawLine(
-          Offset(4, y),
-          Offset(size.width - 4, y),
+          Offset(8, y),
+          Offset(size.width - 8, y),
           Paint()
             ..color = data.grid
             ..strokeWidth = 1,
         );
       }
     }
-    void draw(List<num> values, Paint paint, {bool dashed = false}) {
-      if (values.isEmpty) return;
-      final start = data.point(0, values.first, size);
-      final path = Path()..moveTo(start.dx, start.dy);
-      for (var i = 1; i < values.length; i++) {
+    Path line(List<num> values) {
+      final path = Path();
+      for (var i = 0; i < values.length; i++) {
         final point = data.point(i, values[i], size);
-        path.lineTo(point.dx, point.dy);
+        if (i == 0) {
+          path.moveTo(point.dx, point.dy);
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
       }
-      if (!dashed) {
-        canvas.drawPath(path, paint);
-        return;
-      }
+      return path;
+    }
+
+    final current = line(data.current);
+    if (data.current.length > 1) {
+      final floor = data.point(0, 0, size);
+      final tail = data.point(data.current.length - 1, data.current.last, size);
+      final area = Path.from(current)
+        ..lineTo(tail.dx, floor.dy)
+        ..lineTo(floor.dx, floor.dy)
+        ..close();
+      final fill = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          data.accent.withValues(alpha: .23),
+          data.accent.withValues(alpha: .04),
+        ],
+      );
+      canvas.drawPath(
+        area,
+        Paint()
+          ..shader = fill.createShader(
+            Rect.fromLTRB(0, 4, size.width, floor.dy),
+          ),
+      );
+    }
+
+    void drawPrevious() {
+      final path = line(data.previous);
+      final paint = Paint()
+        ..color = data.muted
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke;
       for (final contour in path.computeMetrics()) {
         for (var distance = 0.0; distance < contour.length; distance += 8) {
           canvas.drawPath(
@@ -86,23 +119,20 @@ class RhythmPainter extends CustomPainter {
       }
     }
 
-    draw(
-      data.previous,
-      Paint()
-        ..color = data.muted
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke,
-      dashed: true,
-    );
-    draw(
-      data.current,
+    drawPrevious();
+    canvas.drawPath(
+      current,
       Paint()
         ..color = data.accent
-        ..strokeWidth = 2.5
+        ..strokeWidth = 2
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+    if (!data.compact && data.current.isNotEmpty) {
+      final tail = data.point(data.current.length - 1, data.current.last, size);
+      canvas.drawCircle(tail, 3, Paint()..color = data.accent);
+    }
   }
 
   @override

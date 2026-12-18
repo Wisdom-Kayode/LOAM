@@ -1,3 +1,5 @@
+import { PadiReplyText } from '../components/PadiReplyText'
+import './ClaudeScreen.css'
 import { writeVerified } from '../lib/recovery'
 import { Skeleton } from '../components/Skeleton'
 import { useConnectivity } from '../lib/connectivity'
@@ -12,6 +14,12 @@ Idea,
 Status
 } from '../types'
 
+
+const starters = [
+  { label: 'Find an opening hook', message: 'Help me write an opening hook for this idea: ' },
+  { label: 'Make a shot list', message: 'Help me make a shot list for this video: ' },
+  { label: 'Outline a script', message: 'Help me outline a short video script about: ' },
+]
 
 export function ClaudeScreen({
   onSignIn,
@@ -42,6 +50,7 @@ export function ClaudeScreen({
   const sending = useRef(false)
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
+  const composer = useRef<HTMLInputElement>(null)
   const [slow, setSlow] = useState(false)
   const [draftError, setDraftError] = useState(false)
   useEffect(() => {
@@ -108,7 +117,7 @@ export function ClaudeScreen({
   if (!aiAvailable) return (
     <>
       <header className="loam-screen-header"><h1>{aiName}</h1></header>
-      <section className="loam-tile"><p>Sign in to use the AI helper. You can write scripts in the idea editor.</p><button type="button" className="loam-inverse-button" onClick={onSignIn}>Go to sign in</button></section>
+      <section className="loam-tile"><p>Get help writing opening hooks, planning shots, or outlining scripts. Sign in to start a conversation.</p><button type="button" className="loam-inverse-button" onClick={onSignIn}>Go to sign in</button></section>
     </>
   )
 
@@ -133,53 +142,39 @@ export function ClaudeScreen({
             <span className="line-clamp-2 text-right">{activeSession.title}</span>
           </header>
 
-          {activeSession.messages.length === 0 && <p className="loam-muted">Describe the idea you want to develop.</p>}
+          {activeSession.messages.length === 0 && <section className="loam-chat-starters">
+            <h2>What are you working on?</h2>
+            <p className="loam-muted">Share a rough idea or pick a starting point.</p>
+            {!inputText && <div>{starters.map(({ label, message }) => (
+              <button type="button" key={label} onClick={() => {
+                setInputText(message)
+                composer.current?.focus()
+              }}>{label}</button>
+            ))}</div>}
+          </section>}
           {/* Messages */}
           <div className="flex flex-col gap-3">
             {activeSession.messages.map((msg) =>
               msg.sender === 'user' ? (
-                <div key={msg.id} className="loam-feature loam-chat-user text-body-md self-end">
+                <div key={msg.id} className="loam-feature loam-chat-user self-end">
                   {msg.text}
                 </div>
               ) : (
-                <article key={msg.id} className="card card-elevated p-3.5 flex flex-col gap-2">
-                  <header className="flex items-center justify-between">
-                    <span className="font-mono text-mono-sm uppercase text-light-primary">
-                      {aiName.toUpperCase()} · DRAFT
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {msg.timestamp}
-                    </span>
-                  </header>
-
-                  <p className="font-body text-body-md whitespace-pre-wrap">{msg.text}</p>
-
-                  {msg.hook && (
-                    <div className="p-2 rounded bg-light-surface-container dark:bg-dark-surface-container">
-                      <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
-                        HOOK (0:00–0:04)
-                      </span>
-                      <p className="font-body text-body-md font-semibold">{msg.hook}</p>
-                    </div>
-                  )}
-
-                  {msg.shotList && (
-                    <div className="pt-2 border-t border-light-outline-variant/40 flex flex-col gap-1 text-body-sm">
-                      <span className="font-mono text-[10px] uppercase text-light-on-surface-variant">
-                        SHOT LIST
-                      </span>
-                      {msg.shotList.map((s, idx) => (
-                        <p key={idx} className="font-mono text-mono-sm text-light-on-surface-variant">
-                          {s}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-
-                  <footer className="pt-2 border-t border-light-outline-variant/40 flex items-center justify-between">
+                <article key={msg.id} className="loam-chat-reply">
+                  <header><strong>{aiName}</strong><span>{msg.timestamp}</span></header>
+                  <PadiReplyText text={msg.text} />
+                  {msg.hook && <section className="loam-reply-hook">
+                    <h3>Opening hook</h3>
+                    <p>{msg.hook}</p>
+                  </section>}
+                  {!!msg.shotList?.length && <section className="loam-reply-text">
+                    <h3>Shot list</h3>
+                    <ul>{msg.shotList.map((shot, index) => <li key={index}>{shot}</li>)}</ul>
+                  </section>}
+                  <footer className="loam-reply-actions">
                     <button
                       type="button"
-                      className="font-label text-label-md text-light-on-surface-variant"
+                      className="loam-inverse-button"
                       onClick={() => {
                         if (navigator.clipboard) {
                           void navigator.clipboard.writeText([msg.text, msg.hook, ...msg.shotList ?? []].filter(Boolean).join('\n\n')).catch(() => setError('Could not copy the response.'))
@@ -190,10 +185,10 @@ export function ClaudeScreen({
                     </button>
                     <button
                       type="button"
-                      className="btn-secondary py-1 px-3 text-label-sm border-light-primary text-light-primary"
+                      className="loam-inverse-button"
                       onClick={() => onMoveToScripted(msg.hook || activeSession.title, msg.text)}
                     >
-                      Move to Scripted
+                      Open as script draft
                     </button>
                   </footer>
                 </article>
@@ -208,6 +203,7 @@ export function ClaudeScreen({
           <div className="composer-bar sticky bottom-24">
             <input
               type="text"
+              ref={composer}
               aria-label="Message"
               placeholder={`Ask ${aiName}...`}
               maxLength={4000}
@@ -230,29 +226,29 @@ export function ClaudeScreen({
         /* Sessions List View */
         <div className="flex flex-col gap-4 relative">
           <div className="flex flex-col gap-2">
-            <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant">
-              PAST SESSIONS ({sessions.length})
-            </span>
-
-            {!sessions.length && <p className="loam-muted">No conversations yet. Start a new session to ask about an idea.</p>}
+            {sessions.length ? <h2 className="loam-chat-list-title">Conversations</h2> : <section className="loam-tile loam-chat-starters">
+              <h2>Develop an idea</h2>
+              <p className="loam-muted">Write an opening hook, plan what to film, or outline a short script.</p>
+              <button type="button" className="loam-primary-button" onClick={() => handleStartNewSessionWithIdea()}>Start a conversation</button>
+            </section>}
             {sessions.map((session) => (
               <button type="button"
                 key={session.id}
-                className="card card-elevated p-3.5 flex flex-col gap-1 cursor-pointer tap-feedback hover:border-light-primary w-full text-left"
+                className="loam-chat-session tap-feedback"
                 onClick={() => setActiveSessionId(session.id)}
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-title text-title-md">{session.title}</h3>
-                  <span className="font-mono text-[11px] text-light-on-surface-variant">
+                <div>
+                  <h3>{session.title}</h3>
+                  <span>
                     {session.updatedAt}
                   </span>
                 </div>
                 {session.ideaTitle && (
-                  <span className="font-mono text-[10px] text-light-primary">
+                  <span className="loam-chat-linked">
                     Linked to: {session.ideaTitle}
                   </span>
                 )}
-                <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-1">
+                <p className="line-clamp-1">
                   {session.messages[session.messages.length - 1]?.text || 'No messages yet.'}
                 </p>
               </button>

@@ -17,6 +17,6 @@ void main() {
     final large = plot.point(15, 50, const Size(600, 132));
     expect(small, const Offset(150, 66));
     expect(large, const Offset(300, 66));
-    expect(plot.point(30, 100, const Size(300, 132)), const Offset(296, 4));
+    expect(plot.point(30, 100, const Size(300, 132)), const Offset(292, 4));
   });
 }

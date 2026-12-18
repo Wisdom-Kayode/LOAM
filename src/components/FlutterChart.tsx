@@ -69,8 +69,8 @@ export function FlutterChart({ plot, children }: { plot: Plot; children: ReactNo
       const styles = getComputedStyle(host)
       return JSON.stringify({
         ...current.current,
-        accent: color(styles, '--loam-feature', 0xff205841),
-        muted: color(styles, '--on-surface-variant', 0xff495c70),
+        accent: color(styles, '--studio-ink', 0xff205841),
+        muted: color(styles, '--loam-chart-previous', 0xff926441),
         grid: color(styles, '--loam-line', 0xffd4dfea),
       })
     }

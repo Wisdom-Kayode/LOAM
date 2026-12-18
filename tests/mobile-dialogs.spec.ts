@@ -190,3 +190,41 @@ test('Capture separates the native date and time fields on small screens', async
   const narrowTime = await time.boundingBox()
   expect(narrowTime!.y - (narrowDate!.y + narrowDate!.height)).toBeGreaterThanOrEqual(11)
 })
+
+test('monthly performance distinguishes both months and lets you inspect a date', async ({page}, testInfo) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12))
+  await page.addInitScript(() => {
+    localStorage.setItem('loam-v1:ideas', JSON.stringify([
+      {id:'previous-post', title:'Previous month post', createdAt:'2026-11-03', postedAt:'2026-11-09', status:'posted', tags:[], note:'', rhythmWork:{days:['2026-11-03','2026-11-05','2026-11-09','2026-11-12']}},
+      {id:'current-post', title:'Current month post', createdAt:'2026-12-02', postedAt:'2026-12-04', status:'posted', tags:[], note:'', rhythmWork:{days:['2026-12-02','2026-12-04','2026-12-12','2026-12-16']}},
+    ]))
+    localStorage.setItem('loam-v1:profile', JSON.stringify({weeklyGoal: 1, goalHistory: {'2026-11-02': 1}}))
+  })
+  await page.goto('/#streak')
+  const chart = page.getByRole('region', {name: 'Monthly performance'})
+  const plot = chart.getByRole('slider', {name: 'Monthly score by day'})
+  const current = plot.locator('.rhythm-chart-current')
+  const previous = plot.locator('.rhythm-chart-previous')
+  if (process.env.LOAM_EXPECT_FLUTTER === '1') {
+    await expect(plot.locator('[data-rendered="true"]')).toBeVisible({timeout: 25000})
+  } else {
+    await expect(current).toBeVisible()
+    await expect(previous).toBeVisible()
+  }
+  expect(await current.evaluate(el => getComputedStyle(el).stroke)).not.toBe(await previous.evaluate(el => getComputedStyle(el).stroke))
+  await plot.focus()
+  await plot.press('Home')
+  await expect(plot).toHaveAttribute('aria-valuenow', '1')
+  await plot.press('ArrowRight')
+  await expect(plot).toHaveAttribute('aria-valuenow', '2')
+  const bounds = (await plot.boundingBox())!
+  await plot.tap({position: {x: bounds.width / 2, y: bounds.height / 2}})
+  await expect(plot).toHaveAttribute('aria-valuenow', /^(15|16)$/)
+  await expect(plot).toHaveAttribute('aria-valuetext', new RegExp('Dec.+/100.+Nov.+/100'))
+  await expect(plot.locator('.monthly-rhythm-cursor')).toBeVisible()
+  await plot.blur()
+  await chart.screenshot({animations:'disabled', path: testInfo.outputPath('monthly-performance.png')})
+  const target = page.getByRole('button', {name:'Increase weekly goal'})
+  expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await target.locator('svg').boundingBox())!.width).toBe(14)
+})
