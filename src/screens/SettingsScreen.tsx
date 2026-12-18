@@ -1,3 +1,4 @@
+import { WeeklyGoalStepper } from '../components/WeeklyGoalStepper'
 import { Sun, Moon, Monitor } from 'lucide-react'
 import { InstallLoam } from '../components/InstallLoam'
 import { ProfileNameForm } from '../components/ProfileNameForm'
@@ -124,11 +125,7 @@ export function SettingsScreen({
             className="loam-switch" onClick={() => setProfile((current) => ({ ...current, [key]: !checked }))}><span /></button></div>)}
       </section>
       <section className="loam-tile loam-preferences" aria-label="Publishing preferences">
-        <div className="loam-settings-row"><label htmlFor="weekly-target">Weekly posting target</label>
-          <div className="loam-stepper"><button type="button" aria-label="Decrease weekly target" disabled={profile.weeklyGoal <= 1} onClick={() => setProfile((current) => ({ ...current, weeklyGoal: Math.max(1, current.weeklyGoal - 1) }))}>-</button>
-            <input id="weekly-target" type="number" min={1} max={99} value={profile.weeklyGoal} onChange={(event) => { const goal = event.currentTarget.valueAsNumber; if (Number.isInteger(goal) && goal >= 1 && goal <= 99) setProfile((current) => ({ ...current, weeklyGoal: goal })) }} />
-            <button type="button" aria-label="Increase weekly target" disabled={profile.weeklyGoal >= 99} onClick={() => setProfile((current) => ({ ...current, weeklyGoal: Math.min(99, current.weeklyGoal + 1) }))}>+</button></div>
-        </div>
+        <WeeklyGoalStepper value={profile.weeklyGoal} onChange={(weeklyGoal) => setProfile((current) => ({ ...current, weeklyGoal }))} />
         <div className="loam-topic-editor"><label htmlFor="new-topic">Content topics</label>
         <div className="loam-topic-chips">{topics.map((topic) => <span className="loam-topic-chip" key={topic}>{topic}<button type="button" aria-label={`Remove topic ${topic}`} onClick={() => setProfile((current) => ({ ...current, topics: topics.filter((value) => value !== topic).join(', ') }))}><Icon name="close" /></button></span>)}</div>
         <div className="loam-topic-add"><input id="new-topic" value={newTopic} maxLength={60} placeholder="Add a topic" onChange={(event) => setNewTopic(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTopic() } }} /><button type="button" className="loam-icon-button" aria-label="Add topic" disabled={!newTopic.trim()} onClick={addTopic}><Icon name="add" /></button></div>

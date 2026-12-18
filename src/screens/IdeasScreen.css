@@ -10,9 +10,41 @@
   min-width: 0;
   min-height: 44px;
 }
-.loam-stage-filter button {
-  flex-grow: 0;
+.loam-workspace .loam-stage-filter {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(4px, 1vw, 8px);
 }
+.loam-workspace .loam-stage-filter button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 2px;
+  border: 1px solid var(--loam-line);
+  border-radius: 12px;
+  background: var(--surface-lowest);
+  overflow-wrap: anywhere;
+  font-size: clamp(.6875rem, 3.2vw, .875rem);
+  line-height: 1.2;
+  text-align: center;
+}
+.loam-stage-filter button > span {
+  color: var(--on-surface-variant);
+  font-size: .75rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.loam-stage-filter button[aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent);
+  color: white;
+  font-weight: 700;
+}
+.loam-stage-filter button[aria-pressed="true"] > span { color: inherit; }
 .loam-idea-summary h2 {
   font-size: clamp(1rem, 4vw, 1.13rem);
   line-height: 1.26;
@@ -40,4 +72,11 @@
   gap: 4px;
   border-top: 1px solid var(--loam-line);
   padding-top: 4px;
+}
+
+@media (min-width: 760px) {
+  .loam-workspace .loam-idea-grid { align-items: stretch; }
+  .loam-idea-grid .swipe-content { height: 100%; }
+  .loam-idea-grid .loam-idea-card { height: 100%; grid-template-rows: 1fr; }
+  .loam-idea-grid .loam-idea-summary { align-content: start; }
 }

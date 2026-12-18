@@ -17,7 +17,7 @@ test('one continuous splash restores session and route on refresh only', async (
   await session(page,'async()=>{await new Promise(r=>setTimeout(r,1400));return {data:{session}}}')
   await page.goto('/#settings',{waitUntil:'domcontentloaded'})
   await expect(page.getByLabel('Opening Loam')).toBeVisible()
-  await expect(page.locator('.boot-logo img')).toHaveJSProperty('complete',true)
+  await expect(page.locator('.boot-logo img:visible')).toHaveJSProperty('complete',true)
   expect(await page.locator('.boot-logo').evaluate(el=>getComputedStyle(el,'::after').animationName)).toBe('boot-glow')
   await page.screenshot({path:'test-results/launch-light.png'})
   await expect(page.getByText('Your profile')).toBeVisible()
@@ -40,8 +40,8 @@ test('a hanging session gives recovery without a false storage guarantee',async(
   await page.goto('/')
   await page.waitForFunction(()=>document.querySelector<HTMLLinkElement>('#loam-fonts')?.media==='all')
   await page.waitForTimeout(150)
-  await page.clock.fastForward(12500)
-  await expect(page.getByText('We could not open your account.')).toBeVisible()
+  await page.clock.fastForward(2300)
+  await expect(page.getByText('LOAM is having trouble connecting')).toBeVisible()
   await expect(page.getByText(/still on this device/)).toHaveCount(0)
   await page.unrouteAll()
   await page.getByRole('button',{name:'Try again'}).click()
@@ -206,7 +206,7 @@ test('Trash uses its own loader and an explicit empty state',async({page})=>{
   await expect(page.getByText('Your trash is empty.')).toBeVisible()
 })
 
-test('offline launch can use the previously synced account while auth is unavailable', async ({page, request}) => {
+test('offline launch can use an account cache before its first successful cloud sync', async ({page, request}) => {
   const appModule = await (await request.get('/src/lib/supabase.ts')).text()
   const target = appModule.match(/"VITE_SUPABASE_URL"\s*:\s*"([^"]+)"/)?.[1]
   test.skip(!target, 'Requires the configured Vite dev app')
@@ -219,7 +219,6 @@ test('offline launch can use the previously synced account while auth is unavail
     const id = '9218bbd7-4dc1-408d-8682-0192e33dedb5'
     const prefix = 'loam-account:' + id
     localStorage.setItem(key, JSON.stringify({user: {id}, expires_at: 1}))
-    localStorage.setItem(prefix + ':sync-v1', JSON.stringify({revision: 1}))
     localStorage.setItem(prefix + ':profile', JSON.stringify({name: 'Offline tester', weeklyGoal: 3}))
     localStorage.setItem(prefix + ':ideas', JSON.stringify([
       {id:'cached-idea', title:'Available offline', note:'Saved on this phone', tags:[], createdAt:'2026-12-15', status:'seed'},
@@ -235,4 +234,37 @@ test('offline launch can use the previously synced account while auth is unavail
   })
   await expect(page.getByText(/sync will resume after sign-in is restored/i)).toHaveCount(0)
   await expect(page.getByText('Available offline',{exact:true})).toBeVisible()
+})
+
+test('a remembered workspace opens while a falsely online connection stalls auth', async ({page}) => {
+  await session(page, '()=>new Promise(()=>{})')
+  await page.addInitScript(() => {
+    const owner = '9218bbd7-4dc1-408d-8682-0192e33dedb5'
+    localStorage.setItem('loam-v1:last-workspace-owner', owner)
+    localStorage.setItem('loam-account:' + owner + ':ideas', JSON.stringify([
+      {id: 'remembered', title: 'Available on this phone', note: '', tags: [], createdAt: '2026-12-15', status: 'seed'},
+    ]))
+  })
+  await page.goto('/#ideas', {waitUntil: 'domcontentloaded'})
+  await expect(page.getByText('Available on this phone', {exact: true})).toBeVisible({timeout: 2000})
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+})
+
+test('offline without an identified cache shows immediate recovery and retries when online', async ({page}) => {
+  await session(page, 'async()=>({data:{session}})')
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', {configurable: true, value: false})
+    localStorage.setItem('loam-account:other-owner:ideas', JSON.stringify([
+      {id: 'private', title: 'Another account’s idea', note: '', tags: [], createdAt: '2026-12-15', status: 'seed'},
+    ]))
+  })
+  await page.goto('/#settings', {waitUntil: 'domcontentloaded'})
+  await expect(page.getByRole('heading', {name: 'You’re offline'})).toBeVisible({timeout: 2000})
+  await expect(page.getByText('Another account’s idea')).toHaveCount(0)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', {configurable: true, value: true})
+    window.dispatchEvent(new Event('online'))
+  })
+  await expect(page.getByLabel('Display name')).toHaveValue('Sam')
+  await expect(page).toHaveURL(/#settings$/)
 })

@@ -93,7 +93,7 @@ test.describe('weekly publishing boundaries',()=>{
     await expect(page.getByText('Planned only')).toBeVisible()
     await page.clock.fastForward(20000)
     await expect(page.getByText('0 of 2 published')).toBeVisible()
-    await page.getByLabel('Weekly goal',{exact:true}).fill('5')
+    for (let count = 0; count < 3; count++) await page.getByRole('button', {name:'Increase weekly goal'}).click()
     await page.reload()
     await expect(page.getByText('0 of 5 published')).toBeVisible()
     await expect(page.getByText('2 weeks in a row')).toBeVisible()

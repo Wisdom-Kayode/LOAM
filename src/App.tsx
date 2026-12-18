@@ -67,27 +67,35 @@ function readStorage<T>(prefix: string, key: string, fallback: T, blocked?: Set<
   }
 }
 
-// Read only identity from the SDK's existing session cache. This path opens
-// local records with sync, Padi, and account actions unavailable.
+const WORKSPACE_OWNER_KEY = 'loam-v1:last-workspace-owner'
+
 function cachedWorkspaceOwner(): string | null {
   try {
     const url = new URL(window.location.href)
-    if (url.search || /access_token=|error=/.test(url.hash)) return null
+    if (['entry', 'code', 'token_hash', 'error', 'error_code'].some(key => url.searchParams.has(key)) ||
+        /access_token=|error=/.test(url.hash) || !supabase) return null
     const project = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0]
     const persisted = JSON.parse(localStorage.getItem('sb-' + project + '-auth-token') ?? 'null')
-    const id = persisted?.user?.id
-    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return null
-    const prefix = 'loam-account:' + id
-    const marker = JSON.parse(localStorage.getItem(prefix + ':sync-v1') ?? 'null')
-    if (!Number.isInteger(marker?.revision) || marker.revision < 1 || !localStorage.getItem(prefix + ':profile')) return null
-    return id
+    const owner = persisted?.user?.id ?? localStorage.getItem(WORKSPACE_OWNER_KEY)
+    if (typeof owner !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(owner)) return null
+    // This identity only selects a device cache. Cloud operations need a live session.
+    const prefix = 'loam-account:' + owner + ':'
+    return ['profile', 'ideas', 'chat_sessions', 'editing-draft'].some(key => localStorage.getItem(prefix + key) !== null) ? owner : null
   } catch {
     return null
   }
 }
 
+function rememberWorkspaceOwner(owner?: string) {
+  try {
+    if (owner) localStorage.setItem(WORKSPACE_OWNER_KEY, owner)
+    else localStorage.removeItem(WORKSPACE_OWNER_KEY)
+  } catch { /* Browser storage may be unavailable. */ }
+}
+
 export default function App() {
-  const [offlineOwner, setOfflineOwner] = useState(() => navigator.onLine ? null : cachedWorkspaceOwner())
+  const online = useConnectivity()
+  const [offlineOwner, setOfflineOwner] = useState(cachedWorkspaceOwner)
   const [session, setSession] = useState<Session | null>(null)
   const [recovering, setRecovering] = useState(false)
   const [loading, setLoading] = useState(Boolean(supabase))
@@ -95,81 +103,88 @@ export default function App() {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const [showOverview, setShowOverview] = useState(false)
   const [entryPreview, setEntryPreview] = useState(() => ['welcome', 'signup', 'login'].includes(new URLSearchParams(window.location.search).get('entry') ?? ''))
-  const [startupError, setStartupError] = useState(false)
+  const [startupError, setStartupError] = useState(() => !navigator.onLine)
 
   useEffect(() => {
-    let restored = false
+    const client = supabase
+    if (!client) return
     let active = true
-    const tryHomeScreen = navigator.onLine && canRestoreHomeScreenSession() && !entryPreview
-    function fail(error?: unknown) {
+    let restored = false
+    let reading = false
+    const tryHomeScreen = canRestoreHomeScreenSession() && !entryPreview
+
+    const unavailable = () => {
       if (!active || restored) return
-      clearTimeout(timeout)
-      restored = true
-      reportFailure('session-start', error)
       setLoading(false)
       setStartupError(true)
     }
-    const timeout = window.setTimeout(fail, 12000)
-    const cachedTimer = window.setTimeout(() => {
-      if (active && !restored) setOfflineOwner(cachedWorkspaceOwner())
-    }, 1500)
+    // A late session can still replace the recovery page or unlock cloud sync.
+    const deadline = window.setTimeout(unavailable, 2200)
     const finish = (next: Session | null) => {
       if (!active) return
       restored = true
-      clearTimeout(timeout)
+      window.clearTimeout(deadline)
+      if (next) {
+        rememberWorkspaceOwner(next.user.id)
+        setOfflineOwner(null)
+      }
       setSession(next)
-      if (next || navigator.onLine) setOfflineOwner(null)
       setLoading(false)
-      setStartupError(false)
+      setStartupError(!next && !navigator.onLine)
     }
-    const subscription = supabase?.auth.onAuthStateChange((event, next) => {
-      if (!active) return
-      if (tryHomeScreen && !restored && !next && event === 'INITIAL_SESSION') return
-      if (event === 'SIGNED_OUT') setOfflineOwner(null)
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_OUT') setRecovering(event === 'PASSWORD_RECOVERY')
+    const subscription = client.auth.onAuthStateChange((event, next) => {
+      if (!active || (event === 'INITIAL_SESSION' && !next)) return
+      if (event === 'SIGNED_OUT') {
+        rememberWorkspaceOwner()
+        setOfflineOwner(null)
+        setRecovering(false)
+      }
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       if (event === 'SIGNED_IN' && next) {
         setEntryPreview(false)
-        const url = new URL(window.location.href); url.searchParams.delete('entry'); history.replaceState(null, '', url.pathname + url.search + url.hash)
+        const url = new URL(window.location.href)
+        url.searchParams.delete('entry')
+        history.replaceState(null, '', url.pathname + url.search + url.hash)
       }
       finish(next)
     }).data.subscription
-    if (supabase) void supabase.auth.getSession().then(async ({ data, error }) => {
-      if (restored) return
-      if (error) fail(error)
-      else {
-        const next = data.session ?? (tryHomeScreen ? await restoreHomeScreenSession() : null)
-        if (!restored) finish(next)
-      }
-    }).catch(fail)
-    else finish(null)
-    return () => { active = false; clearTimeout(timeout); clearTimeout(cachedTimer); subscription?.unsubscribe() }
-  }, [])
 
-  useEffect(() => {
-    if (!offlineOwner || !supabase) return
-    let active = true
-    let inFlight = false
-    const reconnect = () => {
-      if (!navigator.onLine || inFlight) return
-      inFlight = true
-      void supabase!.auth.getSession().then(({ data, error }) => {
-        if (!active || error || !navigator.onLine) return
-        setSession(data.session)
-        setOfflineOwner(null)
-        setLoading(false)
-        setStartupError(false)
-      }).catch(() => {}).finally(() => { inFlight = false })
+    const restore = async () => {
+      if (!active || restored || reading) return
+      if (!navigator.onLine) { unavailable(); return }
+      reading = true
+      try {
+        const { data, error } = await client.auth.getSession()
+        if (!active || restored) return
+        if (error) throw error
+        const next = data.session ?? (tryHomeScreen ? await restoreHomeScreenSession() : null)
+        if (active && !restored) {
+          if (next || navigator.onLine) finish(next)
+          else unavailable()
+        }
+      } catch (error) {
+        if (active && !restored) reportFailure('session-start', error)
+        unavailable()
+      } finally {
+        reading = false
+      }
     }
-    const timer = window.setInterval(() => { if (!document.hidden) reconnect() }, 10000)
-    window.addEventListener('online', reconnect)
-    window.addEventListener('focus', reconnect)
+    const online = () => { void restore() }
+    const timer = window.setInterval(() => { if (!document.hidden) online() }, 8000)
+    window.addEventListener('online', online)
+    window.addEventListener('offline', unavailable)
+    window.addEventListener('focus', online)
+    online()
     return () => {
       active = false
+      window.clearTimeout(deadline)
       window.clearInterval(timer)
-      window.removeEventListener('online', reconnect)
-      window.removeEventListener('focus', reconnect)
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', unavailable)
+      window.removeEventListener('focus', online)
+      subscription.unsubscribe()
     }
-  }, [offlineOwner])
+  }, [])
 
   useEffect(() => {
     if (!session || recovering) return
@@ -190,11 +205,18 @@ export default function App() {
   const page = window.location.pathname.slice(import.meta.env.BASE_URL.length)
   const legal = !!contactEmail && (page === 'privacy' || page === 'terms')
   useLayoutEffect(() => {
-    if (!loading || legal || offlineOwner) finishLaunch()
-  }, [loading, legal, offlineOwner])
+    if (!loading || legal || offlineOwner || (local && !entryPreview)) finishLaunch()
+  }, [loading, legal, offlineOwner, local, entryPreview])
   if (contactEmail && (page === 'privacy' || page === 'terms')) return <LegalScreen dark={dark} page={page} contact={contactEmail} />
-  if (loading && !offlineOwner) return null
-  if (startupError && !offlineOwner) return <main className="loam-entry"><h1>We could not open your account.</h1><p>Session initialization failed. Check your connection and try again.</p><button type="button" className="loam-primary-button" onClick={() => window.location.reload()}>Try again</button></main>
+  const localWorkspace = !entryPreview && (offlineOwner || local)
+  if (loading && !localWorkspace) return null
+  if (startupError && !localWorkspace && !entryPreview) return <main className="loam-entry">
+    <section className="loam-tile loam-start-recovery" role="status">
+      <h1>{online ? 'LOAM is having trouble connecting' : 'You’re offline'}</h1>
+      <p>{online ? 'LOAM will keep trying to connect. You can also try again now.' : 'Connect to the internet to open this account on this device. LOAM will retry when you’re back online.'}</p>
+      <button type="button" className="loam-primary-button" onClick={() => window.location.reload()}>Try again</button>
+    </section>
+  </main>
   if (session && recovering) return <PasswordRecoveryScreen dark={dark} onFinish={() => setRecovering(false)} />
   if ((session || offlineOwner || local) && !entryPreview) {
     const owner = session?.user.id ?? offlineOwner
@@ -202,13 +224,14 @@ export default function App() {
     const user = session?.user
     const firstSignIn = !!user && Math.abs(Date.parse(user.last_sign_in_at ?? '') -
       Date.parse(user.email_confirmed_at || user.created_at)) < 60000
-    return <Workspace firstSignIn={firstSignIn} key={prefix} prefix={prefix} offlineAccount={Boolean(offlineOwner && !session)} email={session?.user.email} accountName={user?.user_metadata.display_name || user?.user_metadata.full_name || user?.user_metadata.name} dark={dark}
+    return <Workspace firstSignIn={firstSignIn} key={prefix} prefix={prefix} offlineAccount={Boolean(offlineOwner && !session)} email={session?.user.email} accountName={user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name} dark={dark}
       onDeleteAccount={session && supabase ? async () => {
         const client = supabase
         if (!client) return false
         const { error } = await client.functions.invoke('delete-account', { method: 'DELETE' })
         if (error) return false
         await clearHomeScreenSession()
+        rememberWorkspaceOwner()
         for (const key of Object.keys(localStorage)) if (key.startsWith(prefix + ':')) localStorage.removeItem(key)
         setLocal(false)
         localStorage.removeItem(STORAGE_PREFIX + ':local-open')
@@ -217,11 +240,20 @@ export default function App() {
         return true
       } : undefined}
       onExit={async () => {
-        if (offlineOwner && !session) return false
+        if (offlineOwner && !session) {
+          const url = new URL(window.location.href)
+          url.searchParams.set('entry', 'login')
+          history.replaceState(null, '', url.pathname + url.search + url.hash)
+          setEntryPreview(true)
+          setStartupError(false)
+          setLoading(false)
+          return true
+        }
         if (session) {
           await clearHomeScreenSession()
           const result = await supabase?.auth.signOut({ scope: 'local' })
           if (result?.error) return false
+          rememberWorkspaceOwner()
         }
         setLocal(false)
         localStorage.removeItem(STORAGE_PREFIX + ':local-open')
@@ -237,11 +269,17 @@ export default function App() {
     return <LandingPage dark={dark} onToggleTheme={toggleEntryTheme} onOpenStudio={() => setShowOverview(false)} />
   }
   const hasLocalIdeas = !session && readStorage<Idea[]>(STORAGE_PREFIX, 'ideas', []).some(item => !/^[1-8]$/.test(item.id))
-  return <StudioEntry onResumeLocal={hasLocalIdeas ? () => {
-    writeVerified(STORAGE_PREFIX + ':local-open', 'true')
-    history.replaceState(null, '', window.location.pathname)
+  return <StudioEntry onResumeLocal={offlineOwner || hasLocalIdeas ? () => {
+    if (offlineOwner) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('entry')
+      history.replaceState(null, '', url.pathname + url.search + url.hash)
+    } else {
+      writeVerified(STORAGE_PREFIX + ':local-open', 'true')
+      history.replaceState(null, '', window.location.pathname)
+      setLocal(true)
+    }
     setEntryPreview(false)
-    setLocal(true)
   } : undefined} dark={dark} onToggleTheme={toggleEntryTheme}
     onOverview={() => setShowOverview(true)} />
 }
@@ -595,7 +633,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
             window.scrollTo(0, 0)
           }}><Icon name={icon} />{label}</button>)}
         <button type="button" aria-label="Open Settings" aria-current={showSettings ? 'page' : undefined} className="loam-inverse-button" onClick={() => { setShowSettings(true); setShowTrash(false); setMenuOpen(false) }}><Icon name="settings" />Settings</button>
-        {!email && <button type="button" className="loam-inverse-button" onClick={() => { void onExit() }}><Icon name="public" />Welcome &amp; sign in</button>}
+        {!email && (!offlineAccount || online) && <button type="button" className="loam-inverse-button" onClick={() => { void onExit() }}><Icon name="public" />Welcome &amp; sign in</button>}
         <button type="button" className="loam-menu-profile" onClick={() => { setShowSettings(true); setShowTrash(false); setMenuOpen(false) }}>
           <span className="loam-user-circle" aria-hidden="true">{Array.from(profile.name?.trim() || 'U')[0].toLocaleUpperCase()}</span>
           <span className="loam-menu-profile-copy"><strong>{profile.name || 'Your studio'}</strong><span>{email ? 'Account settings' : 'Local studio'}</span></span>

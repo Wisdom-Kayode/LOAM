@@ -1,3 +1,4 @@
+import { WeeklyGoalStepper } from '../components/WeeklyGoalStepper'
 import { MonthlyRhythm } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
 import { PublishingProgress } from '../components/PublishingProgress'
@@ -21,14 +22,13 @@ export function StreakScreen({ profile, ideas, onCapture, onSetGoal }: {
       <button type="button" className="loam-primary-button shrink-0" onClick={onCapture} aria-label="Capture a new idea">+ Capture</button>
     </div>
     <section className="loam-tile rhythm-card" data-tour="rhythm">
-      <div className="loam-screen-header">
+      <div className="loam-week-heading">
         <span className="loam-muted">{shortDate(days[0].date)} – {shortDate(days[6].date)}</span>
-        <label>Weekly goal <input type="number" min="1" max="99" value={profile.weeklyGoal}
-          onChange={e => { if (e.target.value && e.target.validity.valid) onSetGoal(e.target.valueAsNumber) }} /></label>
+        <h2>{thisWeek} of {profile.weeklyGoal} published</h2>
       </div>
-      <h2>{thisWeek} of {profile.weeklyGoal} published</h2>
       <PublishingProgress count={thisWeek} goal={profile.weeklyGoal} label="Published this week" />
       <p>{streak ? streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : hasPosts ? 'Meet your weekly goal to start a streak.' : 'Mark your first post as Posted to see your progress.'}</p>
+      <WeeklyGoalStepper value={profile.weeklyGoal} onChange={onSetGoal} />
     </section>
     <MonthlyRhythm comparison={monthlyRhythm(ideas, profile)} />
     <section className="loam-tile rhythm-card">

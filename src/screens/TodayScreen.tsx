@@ -143,9 +143,9 @@ export function TodayScreen({
 
         {upcoming.map(({ idea, urgency }) => (
 
-          <button key={idea.id} type="button" className="loam-tile loam-screen-header text-left" onClick={() => onSelectIdea(idea)}>
+          <button key={idea.id} type="button" className="loam-tile loam-post-row" onClick={() => onSelectIdea(idea)}>
 
-            <span><strong>{idea.title}</strong><br /><span className="loam-muted">{idea.scheduledFor}{idea.scheduledTime && ' at ' + idea.scheduledTime}</span></span>
+            <span className="loam-post-copy"><strong>{idea.title}</strong><span className="loam-muted">{idea.scheduledFor}{idea.scheduledTime && ' at ' + idea.scheduledTime}</span></span>
 
             <span className={'loam-badge ' + getUrgencyBadge(urgency).badgeClass}>{getUrgencyBadge(urgency).label}</span>
 
@@ -157,21 +157,14 @@ export function TodayScreen({
 
 
 
-      <section className="loam-bento" aria-label="Studio activity">
-
-
-
-        <button type="button" className="loam-tile loam-metric" onClick={onOpenIdeas}>
-
-          <span>Idea bank <Icon name="lightbulb" className="loam-amber" /></span>
-
-          <div><strong>{ideas.length}</strong><p>{count('scripted')} ready to film</p></div>
-
-        </button>
-
-      </section>
-
-
+      <button type="button" className="loam-tile loam-idea-overview" onClick={onOpenIdeas}>
+        <Icon name="lightbulb" className="loam-idea-overview-icon" />
+        <span className="loam-idea-overview-text">
+          <strong>Idea Bank</strong>
+          <span>{ideas.length} {ideas.length === 1 ? 'idea' : 'ideas'} <span aria-hidden="true">·</span> {count('scripted')} ready to film</span>
+        </span>
+        <Icon name="arrow_forward" />
+      </button>
 
       {resurfaced && <button type="button" className="loam-tile loam-screen-header text-left" onClick={() => onSelectIdea(resurfaced)}>
 

@@ -70,8 +70,8 @@ export function CalendarScreen({
             <SwipeableCard key={idea.id} onSwipeLeft={() => onSwipeDelete(idea.id)}
               onSwipeRight={idea.status === 'posted' ? undefined : () => onSwipeComplete(idea.id)} leftLabel="Trash" rightLabel="Post">
               <article className="loam-tile grid gap-2">
-                <button type="button" className="loam-screen-header text-left" onClick={() => onSelectIdea(idea)}>
-                  <span><strong>{idea.title}</strong><br />
+                <button type="button" className="loam-post-row" onClick={() => onSelectIdea(idea)}>
+                  <span className="loam-post-copy"><strong>{idea.title}</strong>
                     <span className="loam-muted">{new Date(start + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                       {idea.scheduledTime && ' at ' + idea.scheduledTime}</span></span>
                   <span className={'loam-badge ' + badge.badgeClass}>{badge.label}</span>

@@ -6,7 +6,7 @@ import { RecordingPlayer } from '../components/RecordingPlayer'
 import './IdeasScreen.css'
 
 const stages: { id: Status; label: string }[] = [
-  { id: 'seed', label: 'Ideas' },
+  { id: 'seed', label: 'Seeds' },
   { id: 'sprouting', label: 'Drafting' },
   { id: 'scripted', label: 'Scripted' },
   { id: 'posted', label: 'Posted' },

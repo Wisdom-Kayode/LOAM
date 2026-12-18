@@ -103,3 +103,90 @@ test('the splash and workspace use the same saved theme from first paint', async
   await expect(page.locator('#boot-splash')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })
+
+test('weekly goal uses touch controls and stays in sync with Settings', async ({ page }, testInfo) => {
+  await page.goto('/#streak')
+  const goal = page.getByRole('group', { name: 'Weekly goal' })
+  const minus = goal.getByRole('button', { name: 'Decrease weekly goal' })
+  const plus = goal.getByRole('button', { name: 'Increase weekly goal' })
+  await expect(goal.getByLabel('Posts per week')).toHaveText('3')
+  await expect(goal.locator('input, [contenteditable]')).toHaveCount(0)
+  await plus.tap()
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '4')
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('publishing-goal.png') })
+  await minus.tap()
+  await minus.tap()
+  await minus.tap()
+  await expect(minus).toBeDisabled()
+  await page.reload()
+  await expect(goal.getByLabel('Posts per week')).toHaveText('1')
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('button', { name: 'Open Settings' }).click()
+  await plus.tap()
+  await expect(goal.getByLabel('Posts per week')).toHaveText('2')
+  await page.goto('/#streak')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
+})
+
+test('Today places the Idea Bank title and counts together', async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem('loam-v1:ideas', JSON.stringify([
+    { id: 'test-idea-a', title: 'A short idea', note: '', tags: [], status: 'seed', createdAt: '2026-12-17' },
+    { id: 'test-idea-b', title: 'Another idea', note: '', tags: [], status: 'sprouting', createdAt: '2026-12-17' },
+    { id: 'test-idea-c', title: 'Idea three', note: '', tags: [], status: 'seed', createdAt: '2026-12-17' },
+  ])))
+  await page.goto('/')
+  const card = page.getByRole('button', { name: /Idea Bank 3 ideas 0 ready to film/i })
+  await expect(card).toBeVisible()
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('today-cards.png') })
+  await card.tap()
+  await expect(page.getByRole('heading', { name: 'Idea bank' })).toBeVisible()
+})
+
+test('Idea Bank keeps all five filters on one row and filters by stage', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.addInitScript(() => localStorage.setItem('loam-v1:ideas', JSON.stringify([
+    { id: 'filter-a', title: 'Fresh thought', note: '', tags: [], status: 'seed', createdAt: '2026-12-17' },
+    { id: 'filter-b', title: 'Work in progress', note: '', tags: [], status: 'sprouting', createdAt: '2026-12-17' },
+    { id: 'filter-c', title: 'Ready for a take', note: '', tags: [], status: 'scripted', createdAt: '2026-12-17' },
+    { id: 'filter-d', title: 'Already published', note: '', tags: [], status: 'posted', createdAt: '2026-12-17' },
+  ])))
+  await page.goto('/#ideas')
+  const filters = page.getByRole('group', { name: 'Idea stage' })
+  await expect(filters.getByRole('button')).toHaveCount(5)
+  await expect(page.locator('.loam-idea-card')).toHaveCount(4)
+  expect(await filters.getByRole('button').evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)).toBe(1)
+  expect(await filters.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('idea-bank-filters.png') })
+  for (const [name, title] of [
+    ['Seeds', 'Fresh thought'], ['Drafting', 'Work in progress'],
+    ['Scripted', 'Ready for a take'], ['Posted', 'Already published'],
+  ]) {
+    const button = filters.getByRole('button', { name: name + ' 1' })
+    await button.tap()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.loam-idea-card')).toHaveCount(1)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  }
+  await filters.getByRole('button', { name: 'All ideas 4' }).tap()
+  await expect(page.locator('.loam-idea-card')).toHaveCount(4)
+})
+
+test('Capture separates the native date and time fields on small screens', async ({page}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', {name: 'Capture a new idea'}).click()
+  const editor = page.getByRole('dialog', {name: 'New idea'})
+  await editor.getByText('Schedule', {exact: true}).click()
+  const date = editor.locator('input[type="date"]')
+  const time = editor.locator('input[type="time"]')
+  const a = await date.boundingBox()
+  const b = await time.boundingBox()
+  expect(a).not.toBeNull()
+  expect(b).not.toBeNull()
+  expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(11)
+  await page.screenshot({animations: 'disabled', path: testInfo.outputPath('capture-schedule.png')})
+  await page.setViewportSize({ width: 320, height: 740 })
+  const narrowDate = await date.boundingBox()
+  const narrowTime = await time.boundingBox()
+  expect(narrowTime!.y - (narrowDate!.y + narrowDate!.height)).toBeGreaterThanOrEqual(11)
+})
