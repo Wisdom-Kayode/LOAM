@@ -4,7 +4,6 @@ import { InstallLoam } from '../components/InstallLoam'
 import { ProfileNameForm } from '../components/ProfileNameForm'
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
-import { Modal } from '../components/Modal'
 import type {
 AccentChoice,
 Profile
@@ -19,7 +18,7 @@ export function SettingsScreen({
   email,
   onClose,
   onExitToLanding,
-  onDeleteAccount,
+  onRequestDeleteAccount,
 }: {
   onReplay: () => void
   onSaveName: (name: string) => Promise<void>
@@ -28,13 +27,10 @@ export function SettingsScreen({
   email?: string
   onClose: () => void
   onExitToLanding?: () => void
-  onDeleteAccount?: () => Promise<boolean>
+  onRequestDeleteAccount?: () => void
 }) {
   const [keptAppearance, setKeptAppearance] = useState(() => ({ themeMode: profile.themeMode, dark: profile.dark, accent: profile.accent }))
   const appearanceChanged = keptAppearance.themeMode !== profile.themeMode || keptAppearance.accent !== profile.accent
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
-  const [deleting, setDeleting] = useState(false)
   const [newTopic, setNewTopic] = useState('')
   const topics = (profile.topics ?? '').split(',').map((topic) => topic.trim()).filter(Boolean)
   const addTopic = () => {
@@ -152,34 +148,11 @@ export function SettingsScreen({
             <Icon name="public" className="text-sm" />
             <span>{email ? 'Sign out' : 'Close local studio'}</span>
           </button>
-          {onDeleteAccount && (
-            <button type="button" className="loam-inverse-button" onClick={() => setConfirmDelete(true)}>Delete account</button>
+          {onRequestDeleteAccount && (
+            <button type="button" className="loam-inverse-button" onClick={onRequestDeleteAccount}>Delete account</button>
           )}
         </div>
       </section>}
-      {confirmDelete && onDeleteAccount && (
-        <Modal label="Delete your account" className="loam-modal" onClose={() => { if (!deleting) setConfirmDelete(false) }}>
-          <div className="grid gap-4">
-            <h2 className="text-headline-md">Delete your account?</h2>
-            <p>This permanently deletes your Loam account, its synced workspace and its copy on this device.</p>
-            {deleteError && <p role="alert">{deleteError}</p>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="loam-inverse-button" disabled={deleting} onClick={() => { setDeleteError(''); setConfirmDelete(false) }}>Cancel</button>
-              <button type="button" className="loam-primary-button" disabled={deleting} onClick={async () => {
-                setDeleting(true)
-                setDeleteError('')
-                try {
-                  if (!await onDeleteAccount()) setDeleteError('Could not delete your account. Try again in a minute.')
-                } catch {
-                  setDeleteError('Could not confirm account deletion. Try again in a minute.')
-                } finally {
-                  setDeleting(false)
-                }
-              }}>{deleting ? 'Deleting…' : 'Delete account'}</button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </>
   )
 }

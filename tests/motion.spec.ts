@@ -17,7 +17,7 @@ async function controlledAccount(page: Page, reply = 'Open with the moment the w
       signInWithPassword:async()=>{sessionStorage.setItem('fixture','yes');notify('SIGNED_IN',session());return {data:{session:session()},error:null}},
       signOut:async()=>{sessionStorage.removeItem('fixture');notify('SIGNED_OUT',null);return {error:null}},
       updateUser:async({data})=>{user.user_metadata=data;return {error:null}}
-    },functions:{invoke:async()=>{await new Promise(r=>setTimeout(r,400));return {data:{text:${JSON.stringify(reply)}}}}}}
+    },functions:{invoke:async(name, options)=>{if(name==='delete-account'){sessionStorage.setItem('mock-delete', options.method);return {error:true}} await new Promise(r=>setTimeout(r,400));return {data:{text:${JSON.stringify(reply)}}}}}}
   `}))
 }
 
@@ -306,3 +306,74 @@ for (const dark of [false, true]) {
     await expect(editor.getByRole('textbox', {name: 'Script', exact: true})).toHaveValue(response)
   })
 }
+
+test('navigation closes on a left swipe and keeps the close button', async ({page, context, browserName}) => {
+  await page.setViewportSize({width:390,height:844})
+  await page.addInitScript(() => localStorage.setItem('loam-v1:local-open', 'true'))
+  await page.goto('/')
+  const opener = page.getByRole('button', {name:'Open navigation'})
+  const drawer = page.getByRole('dialog', {name:'Studio navigation'})
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await opener.focus()
+  await opener.click()
+  await expect(drawer).toBeVisible()
+  await expect.poll(async () => Math.round((await drawer.boundingBox())!.x)).toBe(0)
+  const panel = drawer.locator('aside')
+  const cdp = browserName === 'chromium' ? await context.newCDPSession(page) : null
+  const swipe = async (dx: number, dy: number) => {
+    if (cdp) {
+      await cdp.send('Emulation.setTouchEmulationEnabled', {enabled:true})
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:240,y:220}]})
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:240+dx,y:220+dy}]})
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+    } else {
+      const origin = {pointerType:'touch', pointerId:6, isPrimary:true, clientX:240, clientY:220, bubbles:true}
+      await panel.dispatchEvent('pointerdown', origin)
+      const end = {...origin, clientX:240+dx, clientY:220+dy}
+      await panel.dispatchEvent('pointermove', end)
+      await panel.dispatchEvent('pointerup', end)
+    }
+  }
+  await swipe(-8, 80)
+  await expect(drawer).toBeVisible()
+  await swipe(-30, 2)
+  await expect(drawer).toBeVisible()
+  await swipe(-140, 5)
+  await expect(drawer).toBeHidden()
+  await expect(opener).toBeFocused()
+  await opener.click()
+  await drawer.getByRole('button', {name:'Close menu'}).click()
+  await expect(drawer).toBeHidden()
+})
+
+test('account shortcut offers sign-out and confirmed deletion without opening Settings', async ({page}) => {
+  await controlledAccount(page)
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('fixture-visited')) sessionStorage.setItem('fixture','yes')
+    sessionStorage.setItem('fixture-visited','yes')
+  })
+  await page.goto('/')
+  const openAccount = async () => {
+    await page.getByRole('button', {name:'Open navigation'}).click()
+    await page.getByRole('button', {name:'Alex Account actions'}).click()
+  }
+  await openAccount()
+  const actions = page.getByRole('dialog', {name:'Account actions'})
+  await expect(actions.getByRole('button', {name:'Sign out'})).toBeVisible()
+  await expect(page.getByRole('heading', {name:'Settings',exact:true})).toHaveCount(0)
+  const confirmation = page.getByRole('dialog', {name:'Delete your account'})
+  await actions.getByRole('button', {name:'Delete account'}).click()
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', {name:'Cancel'}).click()
+  expect(await page.evaluate(() => sessionStorage.getItem('mock-delete'))).toBeNull()
+  await page.getByRole('button', {name:'Open navigation'}).click()
+  await page.getByRole('button', {name:'Open Settings'}).click()
+  await page.getByRole('button', {name:'Delete account',exact:true}).click()
+  await confirmation.getByRole('button', {name:'Delete account'}).click()
+  await expect(confirmation.getByRole('alert')).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('mock-delete'))).toBe('DELETE')
+  await confirmation.getByRole('button', {name:'Cancel'}).click()
+  await openAccount()
+  await actions.getByRole('button', {name:'Sign out'}).click()
+  await expect(page.getByText('Welcome to LOAM')).toBeVisible()
+})

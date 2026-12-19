@@ -1,3 +1,5 @@
+import { AccountDialog } from './components/AccountDialog'
+import { NavigationDrawer } from './components/NavigationDrawer'
 import { recordIdeaWork } from './lib/monthlyRhythm'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
@@ -352,6 +354,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   }, [assistantState])
   const [showSettings, setShowSettings] = useState(() => window.location.hash === '#settings')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [accountDialog, setAccountDialog] = useState<'actions' | 'delete' | null>(null)
+  const signingOut = useRef(false)
   const [showTrash, setShowTrash] = useState(() => window.location.hash === '#trash')
   useEffect(() => { history.replaceState(null, '', window.location.pathname + window.location.search + '#' + (showSettings ? 'settings' : showTrash ? 'trash' : activeTab)) }, [activeTab, showSettings, showTrash])
   useEffect(() => {
@@ -604,6 +608,16 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const localChats = useMemo(() => email ? readStorage<ChatSession[]>(STORAGE_PREFIX,'chat_sessions',[]).filter(c=>!/^session-[1-3]$/.test(c.id)) : [], [email])
   const newIdeas = localIdeas.filter(i=>!ideas.some(current=>current.id===i.id))
   const newChats = localChats.filter(c=>!chatSessions.some(current=>current.id===c.id))
+  async function signOut() {
+    if (signingOut.current) return
+    signingOut.current = true
+    try {
+      if (sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
+      if (!await onExit()) throw Error('Sign-out failed')
+    } finally {
+      signingOut.current = false
+    }
+  }
   if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading" role="status"><span aria-hidden="true" className="loam-skeleton loam-skeleton-text" /><p>Opening your workspace…</p></main>
 
   return (
@@ -616,7 +630,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         </div>
       )}
 
-      <Modal preview={tour === 8} open={menuOpen} label="Studio navigation" className="loam-menu-dialog" onClose={() => setMenuOpen(false)}><aside className="loam-side-menu">
+      <NavigationDrawer preview={tour === 8} open={menuOpen} onClose={() => setMenuOpen(false)}>
         <div className="loam-screen-header"><LoamLogo dark={resolvedDark} className="loam-drawer-wordmark" /><button type="button" className="loam-icon-button" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close" /></button></div>
         {([
           ['today', 'Home', 'today'], ['ideas', 'Ideas', 'lightbulb'],
@@ -634,12 +648,19 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           }}><Icon name={icon} />{label}</button>)}
         <button type="button" aria-label="Open Settings" aria-current={showSettings ? 'page' : undefined} className="loam-inverse-button" onClick={() => { setShowSettings(true); setShowTrash(false); setMenuOpen(false) }}><Icon name="settings" />Settings</button>
         {!email && (!offlineAccount || online) && <button type="button" className="loam-inverse-button" onClick={() => { void onExit() }}><Icon name="public" />Welcome &amp; sign in</button>}
-        <button type="button" className="loam-menu-profile" onClick={() => { setShowSettings(true); setShowTrash(false); setMenuOpen(false) }}>
+        <button type="button" className="loam-menu-profile" aria-haspopup={email ? "dialog" : undefined} onClick={() => {
+          setMenuOpen(false)
+          if (email) setAccountDialog('actions')
+          else { setShowSettings(true); setShowTrash(false) }
+        }}>
           <span className="loam-user-circle" aria-hidden="true">{Array.from(profile.name?.trim() || 'U')[0].toLocaleUpperCase()}</span>
-          <span className="loam-menu-profile-copy"><strong>{profile.name || 'Your studio'}</strong><span>{email ? 'Account settings' : 'Local studio'}</span></span>
+          <span className="loam-menu-profile-copy"><strong>{profile.name || 'Your studio'}</strong><span>{email ? 'Account actions' : 'Local studio'}</span></span>
           <Icon name="arrow_forward" />
         </button>
-      </aside></Modal>
+      </NavigationDrawer>
+      {email && accountDialog && <AccountDialog key={accountDialog} mode={accountDialog} name={profile.name}
+        onClose={() => setAccountDialog(null)} onSignOut={signOut} onDelete={onDeleteAccount}
+        onConfirmDelete={() => setAccountDialog('delete')} />}
       {/* Main Screen Content */}
       {remindersOpen && <Modal label="Reminders" className="loam-modal" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>
@@ -690,14 +711,11 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
             onReplay={() => { setReplay(true); setTour(0) }}
             email={email}
             onSaveName={saveName}
-            onDeleteAccount={onDeleteAccount}
+            onRequestDeleteAccount={onDeleteAccount ? () => setAccountDialog('delete') : undefined}
             profile={profile}
             setProfile={updatePreferences}
             onClose={() => setShowSettings(false)}
-            onExitToLanding={async () => {
-              if(sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
-              if (!await onExit()) showToast('Could not sign out. Try again.')
-            }}
+            onExitToLanding={() => { void signOut().catch(() => showToast('Could not sign out. Try again.')) }}
           />
         ) : (
           <>

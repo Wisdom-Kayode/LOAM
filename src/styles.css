@@ -1355,3 +1355,16 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 
 .loam-start-recovery { display: grid; gap: 12px; }
 .loam-start-recovery .loam-primary-button { justify-self: start; }
+
+.loam-side-menu { touch-action: pan-y pinch-zoom; }
+.loam-menu-dialog[open] { translate: var(--loam-drawer-drag, 0px) 0; }
+.loam-menu-dialog[data-swipe-dragging] { transition: none; }
+.loam-modal.loam-account-dialog {
+  width: min(100% - 32px, 23rem);
+  background: var(--studio-dialog-surface);
+}
+.loam-account-dialog h2 { font-weight: 800; font-size: 1.15rem; overflow-wrap: anywhere; }
+.loam-account-dialog > p { margin-top: 10px; }
+.loam-account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.loam-account-actions button { min-height: 44px; }
+.loam-account-actions .loam-account-danger { color: var(--error); border: 1px solid var(--error); }
