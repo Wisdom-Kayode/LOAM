@@ -178,3 +178,24 @@ test('Google guidance preserves the email and only offers an existing local stud
   await expect(page.getByText('Earlier work',{exact:true}).first()).toBeVisible()
   expect(await page.evaluate(()=>localStorage.getItem('loam-account:other:ideas'))).toBe('[{"id":"different"}]')
 })
+
+test('signup email throttling leaves Google available before the email form', async ({page}) => {
+  await page.route('**/auth/v1/settings', route => route.fulfill({json:{external:{google:true}}}))
+  await page.route('**/src/lib/supabase.ts*', route => route.fulfill({contentType:'application/javascript',body:`
+    export const supabase={auth:{
+      getSession:async()=>({data:{session:null}}),
+      onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),
+      signUp:async()=>({error:{code:'over_email_send_rate_limit',status:429}})
+    }};
+  `}))
+  await page.goto('/?entry=signup')
+  const google=page.getByRole('button',{name:'Continue with Google'})
+  const email=page.getByLabel('Email address')
+  await expect(google).toBeVisible()
+  expect((await google.boundingBox())!.y).toBeLessThan((await email.boundingBox())!.y)
+  await page.getByLabel('Display name').fill('Release test')
+  await email.fill('signup-test@example.invalid')
+  await page.getByLabel('Password',{exact:true}).fill('A fixture password')
+  await page.getByRole('button',{name:'Create account',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText('Continue with Google above')
+})

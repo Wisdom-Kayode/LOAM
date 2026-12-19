@@ -1370,3 +1370,17 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-account-actions .loam-account-danger { color: var(--error); border: 1px solid var(--error); }
 
 html[data-loam-input="pointer"] :focus { outline: none; }
+
+.loam-modal.loam-account-menu { width: min(calc(100% - 36px), 340px); }
+.loam-account-menu-list { display: grid; padding-top: 6px; }
+.loam-account-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 4px;
+  text-align: start;
+  border-bottom: 1px solid var(--loam-line);
+}
+.loam-account-menu-list button:last-child { border-bottom: 0; }
+.loam-account-menu-list button:hover { color: var(--loam-feature); }

@@ -247,7 +247,7 @@ export default function App() {
         await client.auth.signOut({ scope: 'local' })
         return true
       } : undefined}
-      onExit={async () => {
+      onExit={async (switchAccount = false) => {
         if (offlineOwner && !session) {
           const url = new URL(window.location.href)
           url.searchParams.set('entry', 'login')
@@ -262,6 +262,13 @@ export default function App() {
           const result = await supabase?.auth.signOut({ scope: 'local' })
           if (result?.error) return false
           rememberWorkspaceOwner()
+        }
+        if (switchAccount) {
+          const url = new URL(window.location.href)
+          url.searchParams.set('entry', 'login')
+          url.hash = ''
+          history.replaceState(null, '', url.pathname + url.search)
+          setEntryPreview(true)
         }
         setLocal(false)
         localStorage.removeItem(STORAGE_PREFIX + ':local-open')
@@ -299,7 +306,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   email?: string
   accountName?: unknown
   dark: boolean
-  onExit: () => Promise<boolean>
+  onExit: (switchAccount?: boolean) => Promise<boolean>
   onDeleteAccount?: () => Promise<boolean>
 }) {
   const blocked = useRef(new Set<string>())
@@ -630,13 +637,13 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const localChats = useMemo(() => email ? readStorage<ChatSession[]>(STORAGE_PREFIX,'chat_sessions',[]).filter(c=>!/^session-[1-3]$/.test(c.id)) : [], [email])
   const newIdeas = localIdeas.filter(i=>!ideas.some(current=>current.id===i.id))
   const newChats = localChats.filter(c=>!chatSessions.some(current=>current.id===c.id))
-  async function signOut() {
+  async function signOut(switchAccount = false) {
     if (signingOut.current) return
     signingOut.current = true
     try {
       if (sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
       await disconnectPush()
-      if (!await onExit()) throw Error('Sign-out failed')
+      if (!await onExit(switchAccount)) throw Error('Sign-out failed')
     } finally {
       signingOut.current = false
     }
@@ -682,7 +689,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         </button>
       </NavigationDrawer>
       {email && accountDialog && <AccountDialog key={accountDialog} mode={accountDialog} name={profile.name}
-        onClose={() => setAccountDialog(null)} onSignOut={signOut} onDelete={onDeleteAccount}
+        onClose={() => setAccountDialog(null)} onSignOut={signOut} onSwitchAccount={() => signOut(true)} onDelete={onDeleteAccount}
         onConfirmDelete={() => setAccountDialog('delete')} />}
       {/* Main Screen Content */}
       {offerAlerts && !selectedIdea && <Modal label="Post reminders" className="loam-modal" onClose={() => setOfferAlerts(false)}>

@@ -95,6 +95,15 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
     setGoogleMessage('')
     setOpeningGoogle(true)
   }
+  const googleForm = !reset && supabase && googleStatus !== 'unavailable' && <>{!create && <div className="loam-auth-divider"><span />or continue with<span /></div>}
+        <form action={googleEndpoint} autoComplete="off" method="get" target="_self" onSubmit={googleSignIn}>
+          <input type="hidden" name="provider" value="google" />
+          <input type="hidden" name="redirect_to" value={new URL(import.meta.env.BASE_URL, window.location.origin).href} />
+          <input type="hidden" name="prompt" value="select_account" />
+          <button type="submit" className="loam-google-button" disabled={pending} aria-busy={openingGoogle}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>{openingGoogle ? 'Opening Google…' : 'Continue with Google'}</button>
+        </form>
+        {googleMessage && <p className="account-help" role="alert">{googleMessage}</p>}
+      </>
   return <main className={`loam-entry loam-auth-page ${welcome ? 'is-welcome' : 'is-form'}`}>
     <header className="loam-auth-top">
       {!welcome ? <button type="button" className="loam-icon-button" aria-label="Back to welcome" disabled={pending} onClick={() => { setWelcome(true); setMessage('') }}><Icon name="arrow_back" /></button> : <span />}
@@ -113,6 +122,8 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
       <LoamLogo dark={dark} className="loam-auth-wordmark" />
       <div className="loam-auth-heading"><h1>{reset ? 'Reset your password' : create ? 'Create your account' : 'Welcome back'}</h1>
       <p>{reset ? 'We will send you a password reset link.' : create ? 'Start creating with LOAM.' : 'Log in to continue creating.'}</p></div>
+      {create && googleForm}
+      {create && googleForm && <div className="loam-auth-divider"><span />or sign up with email<span /></div>}
       <form onSubmit={async (event) => {
             event.preventDefault()
             if (pending || (turnstileSiteKey && !captchaToken)) return
@@ -152,8 +163,12 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
               }
             } catch (error) {
               const code = error && typeof error === 'object' && 'code' in error ? error.code : ''
-              const rateLimited = code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || (error && typeof error === 'object' && 'status' in error && error.status === 429)
-              setMessage(rateLimited ? 'Too many emails have been requested. The email service has temporarily paused sending. Please wait before requesting another link.' : !navigator.onLine ? 'You are offline. Reconnect, then try again.' : !reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'The email service could not send your reset link. Please try again later. Your internet connection may be working normally.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Please try again.')
+              const rateLimited = code === 'over_request_rate_limit' || (error && typeof error === 'object' && 'status' in error && error.status === 429)
+              setMessage(code === 'over_email_send_rate_limit'
+                ? (create && googleStatus !== 'unavailable'
+                    ? 'Confirmation emails are temporarily paused. Continue with Google above to create your account now, or try email signup later.'
+                    : 'The email service has temporarily paused sending. Please try again later.')
+                : rateLimited ? 'Too many attempts. Please wait a moment and try again.' : !navigator.onLine ? 'You are offline. Reconnect, then try again.' : !reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'The email service could not send your reset link. Please try again later. Your internet connection may be working normally.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Please try again.')
             } finally {
               setPending(false)
               setCaptchaToken('')
@@ -168,15 +183,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
         {turnstileSiteKey && <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setCaptchaToken} onUnavailable={captchaUnavailable} />}
         <button type="submit" className="loam-primary-button loam-auth-submit" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? reset ? 'Sending link...' : create ? 'Creating account...' : 'Logging in...' : reset ? 'Send reset link' : create ? 'Create account' : 'Log in'}</button>
       </form>
-      {!reset && supabase && googleStatus !== 'unavailable' && <><div className="loam-auth-divider"><span />or continue with<span /></div>
-        <form action={googleEndpoint} autoComplete="off" method="get" target="_self" onSubmit={googleSignIn}>
-          <input type="hidden" name="provider" value="google" />
-          <input type="hidden" name="redirect_to" value={new URL(import.meta.env.BASE_URL, window.location.origin).href} />
-          <input type="hidden" name="prompt" value="select_account" />
-          <button type="submit" className="loam-google-button" disabled={pending} aria-busy={openingGoogle}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.75 3.28-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.3-1.93-6.17-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.83 14.11A6.6 6.6 0 0 1 5.48 12c0-.73.13-1.44.35-2.11V7.05H2.15A11 11 0 0 0 1 12c0 1.78.43 3.47 1.15 4.95Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.64l3.16-3.16A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.05l3.68 2.84C6.7 7.29 9.14 5.36 12 5.36Z"/></svg>{openingGoogle ? 'Opening Google…' : 'Continue with Google'}</button>
-        </form>
-        {googleMessage && <p className="account-help" role="alert">{googleMessage}</p>}
-      </>}
+      {!create && googleForm}
       {!reset && googleStatus === 'checking' && <p className="account-help" role="status">Checking Google sign-in…</p>}
       {!reset && !create && appleHomeScreen && <p className="account-help">Sign in with the same Google account you used in Safari. If Google asks for your email, enter that account’s address to load your saved work.</p>}
       {!reset && googleStatus === 'failed' && <p className="account-help" role="status">Could not check Google availability. Check your connection and try the button again.</p>}
