@@ -1368,3 +1368,5 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .loam-account-actions button { min-height: 44px; }
 .loam-account-actions .loam-account-danger { color: var(--error); border: 1px solid var(--error); }
+
+html[data-loam-input="pointer"] :focus { outline: none; }

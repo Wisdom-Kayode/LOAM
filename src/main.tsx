@@ -23,6 +23,15 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   })
 }
 
+// Programmatic focus in dialogs should follow the last way the user interacted.
+window.addEventListener('pointerdown', () => {
+  document.documentElement.dataset.loamInput = 'pointer'
+}, { capture: true, passive: true })
+window.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  document.documentElement.dataset.loamInput = 'keyboard'
+}, { capture: true })
+
 const fonts = document.querySelector<HTMLLinkElement>('#loam-fonts')
 if (fonts) fonts.media = 'all'
 createRoot(document.getElementById('root')!, {
