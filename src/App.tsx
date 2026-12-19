@@ -1,6 +1,8 @@
 import { AccountDialog } from './components/AccountDialog'
 import { NavigationDrawer } from './components/NavigationDrawer'
 import { recordIdeaWork } from './lib/monthlyRhythm'
+import { withSchedule, remindersFor, useReminderClock } from './lib/reminders'
+import { ReminderControls, disconnectPush } from './components/ReminderControls'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
@@ -121,10 +123,12 @@ export default function App() {
       setStartupError(true)
     }
     // A late session can still replace the recovery page or unlock cloud sync.
-    const deadline = window.setTimeout(unavailable, 2200)
+    const deadline = window.setTimeout(unavailable, tryHomeScreen ? 8500 : 2200)
+    let timer: number | undefined
     const finish = (next: Session | null) => {
       if (!active) return
       restored = true
+      window.clearInterval(timer)
       window.clearTimeout(deadline)
       if (next) {
         rememberWorkspaceOwner(next.user.id)
@@ -172,7 +176,7 @@ export default function App() {
       }
     }
     const online = () => { void restore() }
-    const timer = window.setInterval(() => { if (!document.hidden) online() }, 8000)
+    if (!restored) timer = window.setInterval(() => { if (!document.hidden) online() }, tryHomeScreen ? 3000 : 8000)
     window.addEventListener('online', online)
     window.addEventListener('offline', unavailable)
     window.addEventListener('focus', online)
@@ -192,11 +196,12 @@ export default function App() {
     if (!session || recovering) return
     const prepare = () => { void prepareHomeScreenSession(session) }
     prepare()
+    window.addEventListener('online', prepare)
     window.addEventListener('focus', prepare)
     const timer = window.setInterval(() => {
       if (!document.hidden) prepare()
     }, 5 * 60000)
-    return () => { window.removeEventListener('focus', prepare); window.clearInterval(timer) }
+    return () => { window.removeEventListener('online', prepare); window.removeEventListener('focus', prepare); window.clearInterval(timer) }
   }, [session, recovering])
 
   useLayoutEffect(() => {
@@ -217,6 +222,7 @@ export default function App() {
       <h1>{online ? 'LOAM is having trouble connecting' : 'You’re offline'}</h1>
       <p>{online ? 'LOAM will keep trying to connect. You can also try again now.' : 'Connect to the internet to open this account on this device. LOAM will retry when you’re back online.'}</p>
       <button type="button" className="loam-primary-button" onClick={() => window.location.reload()}>Try again</button>
+      {online && canRestoreHomeScreenSession() && <a href="?entry=login">Sign in another way</a>}
     </section>
   </main>
   if (session && recovering) return <PasswordRecoveryScreen dark={dark} onFinish={() => setRecovering(false)} />
@@ -364,8 +370,15 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       setShowSettings(tab === 'settings'); setShowTrash(tab === 'trash')
       if (tab === 'today' || tab === 'ideas' || tab === 'calendar' || tab === 'streak') setActiveTab(tab)
     }
+    const notification = (event:MessageEvent) => {
+      if (event.data === 'loam-open-calendar') window.location.hash = 'calendar'
+    }
+    navigator.serviceWorker?.addEventListener('message',notification)
     window.addEventListener('hashchange', restore)
-    return () => window.removeEventListener('hashchange', restore)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message',notification)
+      window.removeEventListener('hashchange', restore)
+    }
   }, [])
   const [selectedIdea, setSelectedIdea] = useState<Idea | null>(null)
   const [isNewIdea, setIsNewIdea] = useState(false)
@@ -389,9 +402,15 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   }, [ideas])
 
   const [remindersOpen, setRemindersOpen] = useState(false)
-  const reminders = activeIdeas.filter(item => item.status !== 'posted' && item.reminderAt)
-    .sort((a,b) => Date.parse(a.reminderAt!) - Date.parse(b.reminderAt!))
-  const due = reminders.some(item => Date.parse(item.reminderAt!) <= Date.now())
+  const now = useReminderClock()
+  const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
+  const due = reminders.some(alert => alert.at <= now)
+  const [offerAlerts, setOfferAlerts] = useState(false)
+  function offerNotifications() {
+    if (!email) return
+    try { if (!localStorage.getItem('loam-alert-offer:' + prefix)) setOfferAlerts(true) }
+    catch { setOfferAlerts(true) }
+  }
   const trashedIdeas = useMemo(() => {
     return ideas.filter((i) => i.isDeleted)
   }, [ideas])
@@ -447,6 +466,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
 
   const saveIdea = (updated: Idea) => {
     const previous = ideas.find((idea) => idea.id === updated.id)
+    const rescheduled = updated.scheduledFor !== previous?.scheduledFor || updated.scheduledTime !== previous?.scheduledTime
+    if (rescheduled) updated = withSchedule(updated, updated.scheduledFor, updated.scheduledTime)
     const saved = recordIdeaWork({ ...updated, postedAt: previous?.postedAt ?? (updated.status === 'posted' ? localDate() : undefined) }, previous)
     const next = previous ? ideas.map((idea) => idea.id === saved.id ? saved : idea) : [saved, ...ideas]
     try {
@@ -454,6 +475,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       writeVerified(prefix + ':ideas', JSON.stringify(next))
     }
     catch { setStorageError(true); setAssistantState('error'); setSaveError('Could not save on this device. Keep your draft open and free some browser storage.'); return }
+    if (rescheduled && saved.scheduledFor && saved.status !== 'posted') offerNotifications()
     setIdeas(next)
     setSelectedIdea(null)
     setIsNewIdea(false)
@@ -613,6 +635,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     signingOut.current = true
     try {
       if (sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
+      await disconnectPush()
       if (!await onExit()) throw Error('Sign-out failed')
     } finally {
       signingOut.current = false
@@ -662,12 +685,21 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         onClose={() => setAccountDialog(null)} onSignOut={signOut} onDelete={onDeleteAccount}
         onConfirmDelete={() => setAccountDialog('delete')} />}
       {/* Main Screen Content */}
+      {offerAlerts && !selectedIdea && <Modal label="Post reminders" className="loam-modal" onClose={() => setOfferAlerts(false)}>
+        <h2>Post reminders</h2>
+        <ReminderControls signedIn={!!email} />
+        <button type="button" className="loam-text-button" onClick={() => {
+          setOfferAlerts(false)
+          try { localStorage.setItem('loam-alert-offer:' + prefix,'1') } catch { /* storage unavailable */ }
+        }}>Close</button>
+      </Modal>}
       {remindersOpen && <Modal label="Reminders" className="loam-modal" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>
-        {!reminders.length && <p>No reminders yet. Set one in an idea to see it here.</p>}
-        {reminders.map(item => <button type="button" className="loam-tile w-full text-left" key={item.id}
+        <ReminderControls signedIn={!!email} />
+        {!reminders.length && <p>No reminders yet. Schedule a post to add one.</p>}
+        {reminders.filter(r => !r.advance || r.due > now).map(({item, at, advance}) => <button type="button" className="loam-tile w-full text-left" key={item.id + at}
           onClick={() => { setRemindersOpen(false); setSelectedIdea(item) }}>
-          <strong>{item.title}</strong><br/>{new Date(item.reminderAt!).toLocaleString()}
+          <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {new Date(at).toLocaleString()}
         </button>)}
       </Modal>}
       <main className="loam-workspace">
@@ -754,7 +786,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                   if ('ideaId' in ideaOrNew) {
                     // Pick existing idea by id
                     setIdeas((all) =>
-                      all.map((i) => (i.id === ideaOrNew.ideaId ? { ...i, scheduledFor: date, scheduledTime: ideaOrNew.time || undefined, reminderAt: ideaOrNew.reminderAt ?? i.reminderAt } : i))
+                      all.map((i) => (i.id === ideaOrNew.ideaId ? withSchedule(i, date, ideaOrNew.time) : i))
                     )
                   } else {
                     // Create new planned idea
@@ -767,10 +799,11 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                       createdAt: localDate(),
                       scheduledFor: date,
                       scheduledTime: ideaOrNew.time || undefined,
-                      reminderAt: ideaOrNew.reminderAt,
+
                     }
-                    setIdeas((all) => [recordIdeaWork(newIdea), ...all])
+                    setIdeas((all) => [recordIdeaWork(withSchedule(newIdea, date, ideaOrNew.time)), ...all])
                   }
+                  offerNotifications()
                   showToast(`Scheduled for ${date}`)
                 }}
                 onSwipeComplete={(id) => {

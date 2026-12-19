@@ -9,6 +9,8 @@ export default async function handler(request, response) {
   try {
     const headers = { origin }
     const cookie = request.headers.cookie?.match(/(?:^|;\s*)(__Host-loam-home-screen=[a-f0-9]{64})(?:;|$)/)?.[1]
+    // A fresh install without a transferred cookie needs no upstream round trip.
+    if (!cookie && !request.headers.authorization && request.method === 'POST') return response.status(204).end()
     if (cookie) headers.cookie = cookie
     if (request.headers.authorization) headers.authorization = request.headers.authorization
     const upstream = await fetch(endpoint, {

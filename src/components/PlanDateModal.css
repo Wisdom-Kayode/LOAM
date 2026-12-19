@@ -35,4 +35,3 @@
 .loam-plan-reminder {
   display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: .8125rem; font-weight: 650;
 }
-.loam-plan-reminder input { width: 16px; height: 16px; flex: none; accent-color: var(--studio-accent); }

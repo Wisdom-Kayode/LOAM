@@ -87,7 +87,10 @@ async function fingerprints(data:Snapshot) {
   add('profile',data.profile)
   add('drafts',data.drafts)
   add('root',{tour:data.tour})
-  for(const idea of data.ideas) add('idea/'+idea.id,idea)
+  for(const idea of data.ideas) {
+    add('idea/'+idea.id,idea)
+    if (idea.attachments) add('attachments/'+idea.id,idea.attachments)
+  }
   for(const chat of data.chat_sessions) add('chat/'+chat.id,chat)
   return Object.fromEntries(await Promise.all(Object.entries(fields).map(async ([key,v])=>[key,await digest(v)]))) as Marks
 }
@@ -115,6 +118,20 @@ async function reconcile(local:Snapshot, remote:Snapshot, base?:Marks):Promise<S
       const path=kind+'/'+id
       if(l && r){
         const item=merge(path,l,r)
+        // A date, time and its two instants must travel together during offline merges.
+        if (kind==='idea' && base) {
+          const fields=['scheduledFor','scheduledTime','reminderAt','scheduledAlerts','scheduleZone']
+          if (fields.some(k=>here[JSON.stringify([path,k])]!==base[JSON.stringify([path,k])])) {
+            for(const key of fields) {
+              if (key in l) Object.assign(item,{[key]:l[key as keyof T]})
+              else Reflect.deleteProperty(item,key)
+            }
+          }
+        }
+        if (kind==='idea' && ('attachments' in l || 'attachments' in r)) {
+          const attachments = merge('attachments/'+id, (l as unknown as Idea).attachments ?? {}, (r as unknown as Idea).attachments ?? {})
+          Object.assign(item, {attachments})
+        }
         if ('rhythmWork' in l && 'rhythmWork' in r) {
           const first = l.rhythmWork as Idea['rhythmWork']
           const second = r.rhythmWork as Idea['rhythmWork']
@@ -170,8 +187,9 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
   const [ready,setReady]=useState(()=>{
     if (!enabled) return true
     try {
-      const metadata = JSON.parse(localStorage.getItem(prefix + ':sync-v1') ?? 'null')
-      if (!Number.isInteger(metadata?.revision) || metadata.revision < 1) return false
+      // The first successful sync may still be pending for offline-created work.
+      // Render the account cache immediately while revision checks run.
+      if (fresh || !localStorage.getItem(prefix + ':ideas')) return false
       cache(prefix)
       return true
     } catch {

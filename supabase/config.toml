@@ -18,3 +18,7 @@ verify_jwt = true
 
 [functions.home-screen-handoff]
 verify_jwt = false
+
+[functions.post-reminders]
+# The handler validates either a Supabase user JWT or the private cron header.
+verify_jwt = false

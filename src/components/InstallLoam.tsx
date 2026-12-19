@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { isAppleMobile, isInstalledApp } from '../lib/displayMode'
+import { pendingHomeScreenSession } from '../lib/homeScreenSession'
 import './InstallLoam.css'
 
 type InstallEvent = Event & {
@@ -55,7 +56,7 @@ function available() {
 export function InstallLoam({ settings = false }: { settings?: boolean }) {
   const kind = useSyncExternalStore(subscribe, () => settings || Date.now() >= after ? available() : '')
   const [open, setOpen] = useState(!settings)
-  const [status, setStatus] = useState<'idle'|'waiting'|'accepted'|'error'|'guide'>('idle')
+  const [status, setStatus] = useState<'idle'|'waiting'|'accepted'|'error'|'guide'|'preparing'>('idle')
   const android = /Android/.test(navigator.userAgent)
   if (isInstalledApp() || installed || (!kind && status === 'idle')) return null
   function close() {
@@ -65,6 +66,11 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
   }
   async function install() {
     setOpen(true)
+    const pending = kind === 'ios' && pendingHomeScreenSession()
+    if (pending) {
+      setStatus('preparing')
+      await pending
+    }
     const event = deferred
     if (!event) { setStatus('guide'); return }
     deferred = undefined
@@ -86,6 +92,7 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
       <h2>LOAM on your device</h2>
     </div>
     {status === 'idle' ? <button className="loam-primary-button" type="button" onClick={install}>{label}</button>
+      : status === 'preparing' ? <p role="status">Preparing Home Screen sign-in…</p>
       : status === 'waiting' ? <p role="status">Confirm in your browser.</p>
       : status === 'accepted' ? <p role="status">Installation requested. {android ? 'Check your apps for LOAM. If it’s missing from Home, press and hold its icon in Apps and drag it to Home.' : 'Check your device’s apps for LOAM.'}</p>
       : kind === 'ios' ? <ol>

@@ -138,7 +138,7 @@ test('skeleton matches the requested screen and the assistant remains independen
     ['SettingsScreen','Open Settings','settings','Your profile'],
     ['StreakScreen','Rhythm','rhythm','Weekly activity'],
     ['ClaudeScreen','Open AI helper','assistant','Go to sign in'],
-    ['IdeaDrawer','Capture a new idea','editor','Voice capture']
+    ['IdeaDrawer','Capture a new idea','editor','Record Voice']
   ]){
     let release!:()=>void
     const hold=new Promise<void>(resolve=>{release=resolve})
@@ -267,4 +267,25 @@ test('offline without an identified cache shows immediate recovery and retries w
   })
   await expect(page.getByLabel('Display name')).toHaveValue('Sam')
   await expect(page).toHaveURL(/#settings$/)
+})
+test('Home Screen retries a failed handoff and restores without another login',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'standalone',{value:true})
+    Object.defineProperty(navigator,'userAgent',{value:'iPhone'})
+  })
+  await page.route('**/src/lib/homeScreenSession.ts*',async r=>{
+    const body=await (await r.fetch()).text()
+    await r.fulfill({contentType:'application/javascript',body:body.replaceAll('import.meta.env.PROD','true')})
+  })
+  await page.route('**/src/lib/supabase.ts*',r=>r.fulfill({contentType:'application/javascript',body:`
+    export const supabase={auth:{
+      getSession:async()=>({data:{session:null}}),
+      setSession:async()=>({data:{session:{user:{id:'handoff',user_metadata:{full_name:'Test'}}}}}),
+      onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+    }}`}))
+  let requests=0
+  await page.route('**/api/home-screen-session',r=>++requests===1?r.fulfill({status:503}):r.fulfill({json:{access_token:'fixture',refresh_token:'fixture'}}))
+  await page.goto('/')
+  await expect(page.getByLabel('Capture a new idea')).toBeVisible({timeout:15000})
+  expect(requests).toBe(2)
 })

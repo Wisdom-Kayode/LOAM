@@ -2,7 +2,7 @@ import type { Idea, Profile } from '../types'
 import { localDate, weekStart } from './planning'
 
 const stages = ['seed', 'sprouting', 'scripted', 'posted']
-const content = (idea: Idea) => [idea.title, idea.note, idea.hook, idea.script, idea.angle, idea.transcript]
+const content = (idea: Idea) => [idea.title, idea.note, idea.hook, idea.script, idea.angle, idea.transcript, ...Object.values(idea.attachments ?? {}).flatMap(a => a.kind === 'note' && a.text.trim() ? [a.text] : [])]
 const words = (text = '') => text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
 function contentSignature(idea: Idea) {
@@ -29,7 +29,8 @@ export function recordIdeaWork(idea: Idea, before?: Idea, day = localDate()): Id
   const priorStage = data?.stage ?? (before ? Math.min(2, stages.indexOf(before.status)) : 0)
   const newRecording = Boolean(idea.audioRecording?.dataUrl &&
     !before?.audioRecording &&
-    idea.audioRecording.duration >= 3)
+    idea.audioRecording.duration >= 3) || Object.entries(idea.attachments ?? {}).some(([id,a]) =>
+      !before?.attachments?.[id] && a.kind === 'voice' && a.recording.duration >= 3 && !!a.recording.dataUrl)
   const hasContent = content(idea).some(text => words(text).length > 0) || newRecording
   const meaningful = before
     ? (substantiveChange(before, idea) && !signatures.has(signature)) || stage > priorStage || newRecording

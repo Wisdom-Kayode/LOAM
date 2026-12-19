@@ -16,7 +16,6 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
   const [time, setTime] = useState<string>()
-  const [reminder, setReminder] = useState(false)
   const picked = availableIdeas.find((idea) => idea.id === ideaId)
   const scheduledTime = time ?? (mode === 'pick' ? picked?.scheduledTime : '') ?? ''
   const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
@@ -25,10 +24,9 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
     <Modal label="Schedule a post" className="loam-modal loam-plan-modal" onClose={onClose}>
       <form className="loam-plan-form" onSubmit={(event) => {
         event.preventDefault()
-        const reminderAt = reminder ? date + 'T' + (scheduledTime || '00:00') : undefined
         if (mode === 'pick') {
-          if (picked) onScheduleIdea({ ideaId: picked.id, time: scheduledTime, reminderAt })
-        } else if (title.trim()) onScheduleIdea({ title: title.trim(), note, time: scheduledTime, reminderAt })
+          if (picked) onScheduleIdea({ ideaId: picked.id, time: scheduledTime })
+        } else if (title.trim()) onScheduleIdea({ title: title.trim(), note, time: scheduledTime })
       }}>
         <header className="loam-plan-header">
           <div><h2>Schedule a post</h2><p className="loam-muted">{dateLabel}</p></div>
@@ -59,8 +57,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
             <input type="time" value={scheduledTime}
               onChange={(event) => setTime(event.target.value)} />
           </label>
-          <label className="loam-plan-reminder"><input type="checkbox" checked={reminder}
-            onChange={(event) => setReminder(event.target.checked)} /> Remind me in LOAM</label>
+          <p className="loam-plan-reminder">Reminders the day before and at {scheduledTime || '9:00 AM'}.</p>
         </div>
         <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule post</button>
       </form>

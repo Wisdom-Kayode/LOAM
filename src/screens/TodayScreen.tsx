@@ -1,3 +1,4 @@
+import { remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
 import { Flame, Mic, Pencil, Upload } from 'lucide-react'
@@ -135,7 +136,7 @@ export function TodayScreen({
       </section>
       {fileError && <p role="alert">{fileError}</p>}
 
-      {ideas.filter((idea) => !idea.isDeleted && idea.status !== 'posted' && idea.reminderAt && new Date(idea.reminderAt).getTime() <= Date.now()).map((idea) => <button key={idea.id} type="button" className="loam-tile text-left" onClick={() => onSelectIdea(idea)}><strong>Ready to return to {idea.title}?</strong><p>{idea.nextStep || 'Choose one small step to move this forward.'}</p></button>)}
+      {ideas.filter((idea) => remindersFor(idea).some(alert => alert.at <= Date.now())).map((idea) => <button key={idea.id} type="button" className="loam-tile text-left" onClick={() => onSelectIdea(idea)}><strong>{idea.title}</strong><p>{'Due ' + new Date(remindersFor(idea)[0].due).toLocaleString()}</p></button>)}
 
       {upcoming.length > 0 && <section className="grid gap-2" aria-label="Upcoming posts">
 

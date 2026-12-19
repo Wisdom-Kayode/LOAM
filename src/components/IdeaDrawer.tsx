@@ -8,6 +8,7 @@ import './IdeaDrawer.css'
 import { RecordingPlayer } from './RecordingPlayer'
 import { useEffect,useRef,useState } from 'react'
 import type {
+Attachment,
 Idea,
 Status
 } from '../types'
@@ -56,10 +57,10 @@ export function IdeaDrawer({
   const [draftPersistence, setDraftPersistence] = useState('')
   useEffect(() => {
     if (preview) return
-    if (JSON.stringify(draft) !== JSON.stringify(idea)) dirty.current = true
+    if (!dirty.current && draft !== idea && JSON.stringify(draft) !== JSON.stringify(idea)) dirty.current = true
     setDraftPersistence('')
     const timer = setTimeout(() => {
-      if (JSON.stringify(draft) === JSON.stringify(idea) && !dirty.current) return
+      if (!dirty.current) return
       try { writeVerified(storageKey, JSON.stringify(draft)); setDraftPersistence('Draft saved on this device.') }
       catch { setDraftPersistence('Could not save this draft on your device. Keep this window open and free some browser storage.') }
     }, 350)
@@ -87,6 +88,7 @@ export function IdeaDrawer({
   }
 
   const closeSafely = () => {
+    if (busy) { setAiError('Please wait for the attachment to finish.'); return }
     if (isRecording) { setAiError('Stop your recording before closing.'); return }
     let recovered = false
     try { recovered = Boolean(localStorage.getItem(storageKey)) } catch { /* fall back to in-memory comparison */ }
@@ -105,7 +107,34 @@ export function IdeaDrawer({
   const [isRecording, setIsRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const audioChunksRef = useRef<Blob[]>([])
+  const [busy, setBusy] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const updateAttachment = (id: string, item?: Attachment) => {
+    setDraft(prev => {
+      const attachments = { ...prev.attachments }
+      if (item) attachments[id] = item
+      else delete attachments[id]
+      return { ...prev, attachments }
+    })
+  }
+  const addFiles = async (files: File[]) => {
+    setBusy(true)
+    try {
+      for (const file of files) {
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = reader.onabort = () => reject()
+          reader.readAsDataURL(file)
+        })
+        updateAttachment(crypto.randomUUID(), {kind:'file', name:file.name, data})
+      }
+    } catch { setAiError('A document could not be read. Check the attachments and try again.') }
+    finally { setBusy(false) }
+  }
+  const extras = Object.entries(draft.attachments ?? {})
+  const firstExtra = extras.find(([,a]) => a.kind !== 'note' || a.text.trim())?.[1]
+  const fallbackTitle = firstExtra?.kind === 'file' ? firstExtra.name : firstExtra?.kind === 'note' ? firstExtra.text.trim().slice(0,80) : 'Voice idea'
   const recordingTimerRef = useRef<any>(null)
 
   useEffect(() => {
@@ -182,46 +211,50 @@ export function IdeaDrawer({
   }
 
   // 2.2: Voice Recording function
+  const stopRequest = useRef<() => void>(() => {})
   const startVoiceRecording = async () => {
+    setBusy(true)
     let acquired: MediaStream | undefined
     setAiError('')
     try {
       const stream = acquired = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return }
-      audioChunksRef.current = []
-      const recorder = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 })
       const startedAt = Date.now()
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      let requested = false
+      stopRequest.current = () => {
+        if (recorder.state === 'inactive') return
+        requested = true
+        recorder.stop()
       }
-
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+      recorder.onerror = () => { requested = false }
       recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType })
-        const reader = new FileReader()
-        reader.onerror = () => setAiError('Could not read the recording. Please record it again.')
-        reader.onload = () => {
-          const base64Audio = reader.result as string
-          setDraft((prev) => ({
-            ...prev,
-            audioRecording: {
-              dataUrl: base64Audio,
-              duration: Math.round((Date.now() - startedAt) / 1000),
-              recordedAt: new Date().toISOString(),
-            },
-          }))
-        }
-        reader.readAsDataURL(audioBlob)
-
-        // Stop media tracks
-        stream.getTracks().forEach((track) => track.stop())
         clearInterval(recordingTimerRef.current)
+        stream.getTracks().forEach(track => track.stop())
+        mediaRecorderRef.current = null
         setIsRecording(false)
         setRecordingSeconds(0)
+        if (!chunks.length) {
+          setAiError('No audio came through. Check your microphone and try again.')
+          return
+        }
+        const duration = Math.round((Date.now() - startedAt) / 1000)
+        setBusy(true)
+        const reader = new FileReader()
+        reader.onerror = reader.onabort = () => setAiError('Could not read this recording. Please try again.')
+        reader.onloadend = () => setBusy(false)
+        reader.onload = () => {
+          updateAttachment(crypto.randomUUID(), {kind:'voice', recording:{
+            dataUrl: String(reader.result), duration, recordedAt: new Date().toISOString()
+          }})
+          if (!requested) setAiError('Recording was interrupted. Play back the captured audio before adding another clip.')
+        }
+        reader.readAsDataURL(new Blob(chunks, {type: recorder.mimeType || chunks[0].type}))
       }
-
       mediaRecorderRef.current = recorder
-      recorder.start()
+      recorder.start(1000)
       setIsRecording(true)
 
       setRecordingSeconds(0)
@@ -231,12 +264,12 @@ export function IdeaDrawer({
     } catch {
       acquired?.getTracks().forEach(track => track.stop())
       setAiError('LOAM could not access your microphone. Check microphone permission in your browser settings, then try recording again.')
-    }
+    } finally { setBusy(false) }
   }
 
   const stopVoiceRecording = () => {
     if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop()
+      stopRequest.current()
     }
   }
 
@@ -294,8 +327,8 @@ export function IdeaDrawer({
           <button
             type="button"
             className="loam-primary-button loam-editor-save"
-            disabled={isRecording || (!draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
-            onClick={() => onSave({ ...draft, title: draft.title.trim() || draft.note.trim().slice(0, 80) || 'Voice idea', updatedAt: new Date().toISOString() })}
+            disabled={busy || isRecording || (!firstExtra && !draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
+            onClick={() => onSave({ ...draft, title: draft.title.trim() || draft.note.trim().slice(0, 80) || fallbackTitle, updatedAt: new Date().toISOString() })}
           >
             Save
           </button>
@@ -339,7 +372,7 @@ export function IdeaDrawer({
                   ? 'bg-red-500 text-white border-red-500 record-pulse'
                   : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
                   }`}
-                onClick={toggleSpeechRecognition}
+                disabled={busy || isRecording} onClick={toggleSpeechRecognition}
               >
                 <Icon name={isListening ? 'graphic_eq' : 'mic'} className="text-[17px]" />
                 <span>{isListening ? 'Listening...' : 'Speech to Text'}</span>
@@ -351,7 +384,7 @@ export function IdeaDrawer({
                   type="button"
                   className="flex-1 py-1.5 px-3 rounded-full text-label-sm font-label flex items-center justify-center gap-1.5 border bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface"
                   autoFocus={focusVoice && !preview} data-voice={focusVoice}
-                  onClick={startVoiceRecording}
+                  disabled={busy || isListening} onClick={startVoiceRecording}
                 >
                   <Icon name="fiber_manual_record" className="text-[17px]" />
                   <span>Record Voice</span>
@@ -382,6 +415,27 @@ export function IdeaDrawer({
             )}
           </div>
 
+          </div>
+          <div className="loam-attachments">
+            {extras.map(([id,a],index) => <section className="loam-attachment" key={id}>
+              <div>
+                {a.kind === 'file'
+                  ? <a download={a.name} href={a.data.startsWith('data:') ? a.data : undefined}>{a.name}</a>
+                  : <strong>{a.kind === 'voice' ? 'Voice note' : 'Note'} {index+1}</strong>}
+                <button type="button" onClick={() => updateAttachment(id)}>Remove</button>
+              </div>
+              {a.kind === 'voice' && <RecordingPlayer recording={a.recording} />}
+              {a.kind === 'note' && <textarea aria-label={'Additional note '+(index+1)} rows={3}
+                value={a.text} onChange={e => updateAttachment(id,{kind:'note',text:e.target.value})} />}
+            </section>)}
+            <div className="flex gap-4">
+              <button type="button" onClick={() => updateAttachment(crypto.randomUUID(),{kind:'note',text:''})}>+ Add note</button>
+              <button type="button" disabled={busy || isRecording} onClick={() => fileInput.current?.click()}>+ Attach documents</button>
+              <input hidden type="file" multiple ref={fileInput} onChange={e => {
+                void addFiles(Array.from(e.target.files ?? []))
+                e.target.value = ''
+              }} />
+            </div>
           </div>
           {!preview && <p role="status" className="loam-muted loam-draft-status">{draftPersistence}</p>}
           {/* Drawer Tabs */}
@@ -454,6 +508,7 @@ export function IdeaDrawer({
                 </label>
               </div>
 
+              <p className="loam-muted text-sm">Automatic reminders the day before and at {draft.scheduledTime || '9:00 AM'}.</p>
               </details>
           {!isNew && <details className="loam-editor-options"><summary>Develop this idea</summary>
             <div className="loam-editor-fields">
@@ -461,7 +516,7 @@ export function IdeaDrawer({
               onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
             <div className="loam-editor-suggestions">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-inverse-button" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
             <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
-            <label>Reminder<input type="datetime-local" value={draft.reminderAt ?? ''} onChange={(event) => setDraft((current) => ({ ...current, reminderAt: event.target.value }))} /></label>
+
             <label>Recording transcript<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>
             <fieldset className="loam-editor-checklist"><legend>Ready to film</legend>
             {['Opening chosen', 'Example prepared', 'Shot setup ready', 'First take recorded'].map((item) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {item}</label>)}

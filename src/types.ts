@@ -10,7 +10,13 @@ export interface AudioRecording {
   recordedAt: string
 }
 
+export type Attachment =
+  | { kind: 'voice'; recording: AudioRecording }
+  | { kind: 'note'; text: string }
+  | { kind: 'file'; name: string; data: string }
+
 export interface Idea {
+  attachments?: Record<string, Attachment>
   rhythmWork?: { days: string[]; signatures: string[]; stage: number }
   nextStep?: string
   angle?: string
@@ -26,6 +32,8 @@ export interface Idea {
   createdAt: string
   postedAt?: string
   scheduledFor?: string
+  scheduleZone?: string
+  scheduledAlerts?: { local: string; advance: string; due: string }
   scheduledTime?: string
   hook?: string
   script?: string
@@ -81,5 +89,5 @@ export interface ChatSession {
 
 
 export type ScheduledPost =
-  | { ideaId: string; time: string; reminderAt?: string }
-  | { title: string; note: string; time: string; reminderAt?: string }
+  | { ideaId: string; time: string }
+  | { title: string; note: string; time: string }

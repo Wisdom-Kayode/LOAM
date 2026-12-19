@@ -3,7 +3,10 @@ const cachePrefix = 'loam-offline-' + self.registration.scope + '|'
 const cacheName = cachePrefix + '/* version */'
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => new Request(new URL(file, self.location.href), { cache: 'reload' })))))
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => new Request(new URL(file, self.location.href), {
+    // Vite fingerprints static assets. Reuse files already downloaded for first paint.
+    cache: file.startsWith('./assets/') ? 'force-cache' : 'reload',
+  })))))
 })
 
 self.addEventListener('activate', (event) => {
@@ -43,4 +46,24 @@ self.addEventListener('fetch', (event) => {
     // carry a different Origin header from precache fetches on Vary: Origin hosts.
     return (await cache.match(request, { ignoreVary: true })) || fetch(request)
   }))
+})
+
+self.addEventListener('push', event => {
+  const message = event.data?.json() || {}
+  event.waitUntil(self.registration.showNotification(message.advance ? 'Tomorrow in LOAM' : 'Your post is due', {
+    body: String(message.body || 'Open your calendar to review your post.'),
+    icon: new URL('logos/loam-192.png', self.registration.scope).href,
+    tag: message.tag,
+  }))
+})
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  event.waitUntil((async () => {
+    const url = self.registration.scope + '#calendar'
+    const windows = await self.clients.matchAll({type:'window'})
+    const open = windows.find(client => client.url.startsWith(self.registration.scope))
+    if (!open) return self.clients.openWindow(url)
+    await open.focus()
+    open.postMessage('loam-open-calendar')
+  })())
 })

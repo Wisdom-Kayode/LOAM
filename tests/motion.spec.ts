@@ -377,3 +377,39 @@ test('account shortcut offers sign-out and confirmed deletion without opening Se
   await actions.getByRole('button', {name:'Sign out'}).click()
   await expect(page.getByText('Welcome to LOAM')).toBeVisible()
 })
+test('record beyond 40 seconds, reopen and append clips, notes and files',async({baseURL})=>{
+  test.setTimeout(120000)
+  const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
+  try {
+    const page=await browser.newPage({baseURL,viewport:{width:390,height:844}})
+    await page.addInitScript(()=>localStorage.setItem('loam-v1:local-open','true'))
+    await page.goto('/')
+    await page.getByLabel('Capture a new idea').click()
+    await page.getByLabel('Idea title').fill('Multi clip')
+    const editor=page.locator('.loam-drawer')
+    const save=editor.getByRole('button',{name:'Save',exact:true})
+    for(const seconds of [62,2]){
+      await editor.getByText('Record Voice').click()
+      const stop=editor.getByRole('button',{name:/Stop \(/})
+      await expect(stop).toBeVisible()
+      await page.waitForTimeout(seconds*1000)
+      await stop.click()
+      await expect(editor.locator('audio')).toHaveCount(seconds===62?1:2)
+      if(seconds===62){
+        await save.click()
+        await page.getByText('Multi clip',{exact:true}).first().click()
+      }
+    }
+    await editor.getByText('+ Add note').click()
+    await editor.getByLabel(/Additional note/).fill('Another angle')
+    await editor.locator('input[type=file]').setInputFiles(['one','two'].map(name=>({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(name)})))
+    await expect(editor.locator('a[download]')).toHaveCount(2)
+    await save.click()
+    await page.reload()
+    await page.getByText('Multi clip',{exact:true}).first().click()
+    await expect(editor.getByLabel(/Additional note/)).toHaveValue('Another angle')
+    await expect(editor.locator('a[download]')).toHaveCount(2)
+    await expect(editor.locator('audio')).toHaveCount(2)
+    for(const audio of await editor.locator('audio').all()) await audio.evaluate(async el=>{await el.play();el.pause()})
+  }finally{await browser.close()}
+})

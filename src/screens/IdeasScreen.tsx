@@ -25,7 +25,7 @@ export function IdeasScreen({
   const [stage, setStage] = useState<Status | 'all'>('all')
   const [query, setQuery] = useState('')
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  const visible = ideas.filter((idea) => (stage === 'all' || idea.status === stage) && terms.every((term) => [idea.title, idea.note, idea.hook, idea.script, idea.transcript, idea.nextStep, ...idea.tags].filter(Boolean).join(' ').toLocaleLowerCase().includes(term)))
+  const visible = ideas.filter((idea) => (stage === 'all' || idea.status === stage) && terms.every((term) => [idea.title, idea.note, idea.hook, idea.script, idea.transcript, idea.nextStep, ...Object.values(idea.attachments ?? {}).map(a => a.kind === 'note' ? a.text : a.kind === 'file' ? a.name : ''), ...idea.tags].filter(Boolean).join(' ').toLocaleLowerCase().includes(term)))
 
   return (
     <>
@@ -77,6 +77,7 @@ export function IdeasScreen({
                 {idea.nextStep && <p className="loam-idea-next"><span>Next</span> {idea.nextStep}</p>}
               </button>
               {idea.audioRecording && <RecordingPlayer key={idea.audioRecording.recordedAt} recording={idea.audioRecording} />}
+              {Object.entries(idea.attachments ?? {}).map(([id,a]) => a.kind === 'voice' && <RecordingPlayer key={id} recording={a.recording} />)}
               <footer className="loam-idea-actions">
                 <button type="button" className="loam-icon-button" aria-label={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
                   aria-pressed={Boolean(idea.isPinned)} onClick={() => onSwipePrioritize(idea.id)}>

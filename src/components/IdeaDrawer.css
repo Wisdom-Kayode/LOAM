@@ -45,7 +45,26 @@
 .loam-voice-tools { display: grid; gap: 6px; min-width: 0; }
 .loam-voice-tools button { min-height: 40px; }
 .loam-drawer .loam-draft-status { font-size: .75rem; }
-.loam-draft-status:empty { display: none; }
+.loam-modal.loam-drawer:not([data-preview]) {
+  overflow-anchor: none;
+  max-height: calc(100svh - 24px);
+}
+.loam-editor-body { grid-template-columns: minmax(0, 1fr); }
+.loam-editor-date-fields > label { min-width: 0; overflow: hidden; }
+.loam-editor-date-fields { padding-inline: 2px; }
+.loam-drawer .loam-editor-date-fields input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline: 6px;
+  margin: 0;
+}
+.loam-attachments { display:grid; gap:10px; min-width:0; }
+.loam-attachment { display:grid; gap:6px; min-width:0; border-top:1px solid var(--loam-line); padding-top:8px; }
+.loam-attachment > div:first-child { display:flex; justify-content:space-between; align-items:center; gap:8px; overflow-wrap:anywhere; }
+.loam-attachment textarea { width:100%; padding:10px; background:var(--surface-lowest); font-size:1rem; resize:vertical; }
+.loam-attachments button { min-height:40px; font-size:.875rem; font-weight:650; }
+.loam-attachments a { text-decoration:underline; }
+
 .loam-editor-options { border-top: 1px solid var(--loam-line); }
 .loam-editor-options > summary { cursor: pointer; padding: 10px 0; font-size: .875rem; font-weight: 700; }
 .loam-editor-date-fields {

@@ -7,7 +7,7 @@ function accountStore(){
   const rows=new Map<string,Row>()
   async function connect(page:Page,id:string){
     await page.route('**/src/lib/supabase.ts*', async route=>{
-      const source=await (await route.fetch()).text()
+      const source=await (await route.fetch({maxRetries:2})).text()
       const dep=source.match(/from "([^"]*supabase_supabase-js[^"]*)"/)?.[1]
       if(!dep)throw Error('Missing Supabase dependency')
       await route.fulfill({contentType:'application/javascript',body:`
@@ -220,4 +220,35 @@ test('a synced workspace opens while its first cloud read is stalled', async ({p
   } finally {
     release()
   }
+})
+
+test('a legacy voice idea keeps both devices’ new attachments after an offline edit',async({page,browser,baseURL})=>{
+  test.setTimeout(90000)
+  const {rows,connect}=accountStore()
+  const second=await browser.newPage({baseURL})
+  const title='Original recording'
+  try {
+    await page.addInitScript(()=>localStorage.setItem('loam-account:owner:ideas',JSON.stringify([{
+      id:'old',title:'Original recording',note:'',tags:[],status:'seed',createdAt:'2026-12-18',
+      audioRecording:{recordedAt:'2026-12-18',duration:1,dataUrl:'data:audio/webm;base64,AAAA'}
+    }])))
+    for(const device of [page,second]){
+      await connect(device,'owner')
+      await device.goto('/#ideas')
+      await synced(device)
+      await device.getByText(title,{exact:true}).first().click()
+      await expect(device.locator('.loam-drawer audio')).toHaveCount(1)
+    }
+    await second.context().setOffline(true)
+    await click(page,'+ Add note')
+    await page.getByLabel(/Additional note/).fill('A different take')
+    await click(page,'Save')
+    await expect.poll(()=>Object.keys(rows.get('owner')?.payload.ideas[0]?.attachments??{}).length,{timeout:15000}).toBe(1)
+    await second.locator('.loam-drawer input[type=file]').setInputFiles({name:'outline.txt',mimeType:'text/plain',buffer:Buffer.from('draft')})
+    await expect(second.locator('a[download]')).toHaveCount(1)
+    await click(second,'Save')
+    await second.context().setOffline(false)
+    await expect.poll(()=>Object.keys(rows.get('owner')?.payload.ideas[0]?.attachments??{}).length,{timeout:20000}).toBe(2)
+    expect(rows.get('owner')?.payload.ideas[0].audioRecording.duration).toBe(1)
+  }finally{await second.close()}
 })
