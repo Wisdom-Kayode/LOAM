@@ -8,6 +8,7 @@ import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
 import { StudioTour } from './components/StudioTour'
 import { canRestoreHomeScreenSession, clearHomeScreenSession, prepareHomeScreenSession, restoreHomeScreenSession } from './lib/homeScreenSession'
+import { clearPasswordRecovery, hasPasswordRecovery } from './lib/passwordRecovery'
 import { loadScreen, retryableLazy } from './lib/loadScreen'
 import { Modal } from './components/Modal'
 import { AssistantAvatar } from './components/AssistantAvatar'
@@ -133,6 +134,7 @@ export default function App() {
       if (next) {
         rememberWorkspaceOwner(next.user.id)
         setOfflineOwner(null)
+        if (hasPasswordRecovery(next.user.id)) setRecovering(true)
       }
       setSession(next)
       setLoading(false)
@@ -225,7 +227,10 @@ export default function App() {
       {online && canRestoreHomeScreenSession() && <a href="?entry=login">Sign in another way</a>}
     </section>
   </main>
-  if (session && recovering) return <PasswordRecoveryScreen dark={dark} onFinish={() => setRecovering(false)} />
+  if (session && recovering) return <PasswordRecoveryScreen dark={dark} onFinish={() => {
+    clearPasswordRecovery()
+    setRecovering(false)
+  }} />
   if ((session || offlineOwner || local) && !entryPreview) {
     const owner = session?.user.id ?? offlineOwner
     const prefix = owner ? 'loam-account:' + owner : STORAGE_PREFIX

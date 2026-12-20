@@ -16,16 +16,20 @@
   --studio-accent: #635582;
   --studio-highlight: #baa9e0;
 }
-:root[data-theme], :root[data-accent] {
+:root {
   --loam-feature: var(--studio-accent);
   --loam-amber: var(--studio-highlight);
   --loam-focus: var(--studio-accent);
+  --primary: var(--studio-ink);
+  --primary-hover: color-mix(in srgb, var(--studio-ink), var(--fg) 22%);
+  --loam-chart-previous: #526683;
   --studio-ink: var(--studio-accent);
   --studio-tint: color-mix(in srgb, var(--studio-highlight) 36%, var(--surface));
 }
 :root[data-theme="dark"] {
   --studio-ink: var(--studio-highlight);
   --studio-dialog-surface: #1c2a38;
+  --loam-chart-previous: #a6b8d3;
 }
 .loam-studio, .loam-entry {
   background-image: radial-gradient(ellipse at 100% 30%, var(--studio-tint), transparent 45%),

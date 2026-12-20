@@ -70,7 +70,7 @@ export function FlutterChart({ plot, children }: { plot: Plot; children: ReactNo
       return JSON.stringify({
         ...current.current,
         accent: color(styles, '--studio-ink', 0xff205841),
-        muted: color(styles, '--loam-chart-previous', 0xff926441),
+        muted: color(styles, '--loam-chart-previous', 0xff526683),
         grid: color(styles, '--loam-line', 0xffd4dfea),
       })
     }

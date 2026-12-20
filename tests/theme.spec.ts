@@ -2,6 +2,37 @@ import { devices, expect, test } from '@playwright/test'
 
 test.use({ ...devices['Pixel 7'], colorScheme: 'dark', reducedMotion: 'reduce' })
 
+test('the wordmark and scheduler follow the studio palette in both themes', async ({ page, request }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('loam-v1:local-open', 'true')
+    localStorage.setItem('loam-v1:tour', 'completed')
+  })
+  await page.goto('/')
+
+  for (const [mode, ink] of [['Light', '#1F554E'], ['Dark', '#B7E4D2']] as const) {
+    await page.getByRole('button', { name: 'Open navigation' }).click()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: mode, exact: true }).click()
+    if (mode === 'Dark') {
+      await page.getByRole('button', { name: /accent$/ }).nth(1).click()
+    }
+    await page.goto('/#calendar')
+    const logo = page.locator('img.loam-header-wordmark')
+    await expect(logo).toHaveJSProperty('complete', true)
+    const logoAsset = await request.get((await logo.getAttribute('src'))!)
+    expect(await logoAsset.text()).toContain(ink)
+
+    await page.getByRole('button', { name: 'Plan a post' }).click()
+    const planner = page.getByRole('dialog', { name: 'Schedule a post' })
+    await planner.getByLabel('Post title').fill('Outline the next creator update')
+    const expectedAccent = await planner.evaluate(el => getComputedStyle(el).getPropertyValue('--studio-accent').trim())
+    await expect(planner.getByRole('button', { name: 'Schedule post' })).toHaveCSS('background-color',
+      `rgb(${expectedAccent.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(', ')})`)
+    await page.screenshot({ path: testInfo.outputPath(`loam-palette-${mode.toLowerCase()}.png`) })
+    await planner.getByRole('button', { name: 'Close scheduling' }).click()
+  }
+})
+
 test('Android uses the same palettes for explicit and system themes', async ({ page, context }) => {
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setAutoDarkModeOverride', { enabled: true })
