@@ -1,5 +1,4 @@
 import { useDictation } from '../lib/useDictation'
-import { flushSync } from 'react-dom'
 import { MinutePicker } from './MinutePicker'
 import { AssistantAvatar } from './AssistantAvatar'
 import { titleFromNotes } from '../lib/ideaTitles'
@@ -123,16 +122,6 @@ export function IdeaDrawer({
     discardDraft()
   }
 
-  const notesRef = useRef<HTMLTextAreaElement>(null)
-  function openKeyboard(){
-    // iOS requires focus within the original tap, even from the Script tab.
-    flushSync(()=>{ setDrawerTab('details') })
-    const field=notesRef.current
-    if(field){
-      field.focus()
-      field.setSelectionRange(field.value.length,field.value.length)
-    }
-  }
   const dictation = useDictation(words => setDraft(prev => ({
     ...prev, title: prev.title || titleFromNotes(words),
     note: prev.note ? prev.note.trimEnd() + ' ' + words : words,
@@ -349,7 +338,7 @@ export function IdeaDrawer({
                   className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
                   rows={4}
                   placeholder="What’s the idea?"
-                  ref={notesRef} value={draft.note}
+                  value={draft.note}
                   onChange={(e) => { setDraft({ ...draft, note: e.target.value }) }}
                 />
               </label>
@@ -398,13 +387,9 @@ export function IdeaDrawer({
             </div>
 
             {isListening && <p className="loam-dictation" role="status">
-              {dictation.preview || (dictation.phase==='preparing' ? 'Preparing English dictation on this device. First download is about 41 MB. Wait for Listening before speaking.' : dictation.phase==='starting' ? 'Starting microphone…' : dictation.phase==='finishing' ? 'Adding words to Notes…' : 'Listening… Speak now.')}
+              {dictation.preview || (dictation.phase==='preparing' ? 'Starting microphone…' : dictation.phase==='starting' ? 'Starting microphone…' : dictation.phase==='finishing' ? 'Adding words to Notes…' : 'Listening… Speak now.')}
             </p>}
-            {dictation.problem && <div className="loam-dictation" role="alert">
-              <p>{dictation.problem}</p>
-              <button type="button" className="loam-action-chip" onClick={dictation.startLocal}>Use on-device English (41 MB)</button>
-              <button type="button" className="loam-action-chip" onClick={openKeyboard}>Open Notes</button>
-            </div>}
+            {dictation.problem && <p className="loam-muted text-sm" role="alert">{dictation.problem}</p>}
 
             {/* Live Audio Recording Player if recorded */}
             {draft.audioRecording && (

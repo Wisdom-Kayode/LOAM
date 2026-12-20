@@ -120,3 +120,12 @@ self.addEventListener('notificationclick', event => {
     open.postMessage('loam-open-calendar')
   })())
 })
+
+// A reconnect can reach a backgrounded client before its next focus event.
+// Credentials and the merge base remain in the signed-in window.
+self.addEventListener('sync', event => {
+  if (event.tag !== 'loam-account-reconnect') return
+  event.waitUntil(self.clients.matchAll({type:'window'}).then(windows => {
+    for (const client of windows) client.postMessage('loam-resume-sync')
+  }))
+})

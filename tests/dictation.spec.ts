@@ -28,8 +28,7 @@ test('dictation recovers from denial, previews interim text and saves the final 
   const speech=page.getByText('Speech to Text',{exact:true})
   await speech.click()
   await expect(page.getByText(/Allow microphone and speech/)).toBeVisible()
-  await page.getByText('Open Notes',{exact:true}).click()
-  await expect(notes).toBeFocused()
+  await expect(page.getByText('Open Notes',{exact:true})).toHaveCount(0)
   await speech.click()
   await expect(page.getByText('two',{exact:true})).toBeVisible()
   await page.getByText('Stop dictation').click()
@@ -66,11 +65,11 @@ test('Android continues after a productive pause and stays stopped after a tap',
   expect(await page.evaluate(()=>(window as any).starts)).toBe(2)
 })
 
-test('iPhone Home Screen starts on the first tap, survives silence and cancels a pending restart',async({page})=>{
+test('Browser recognition starts on the first tap, survives silence and cancels a pending restart',async({page})=>{
   await page.clock.install()
   await page.addInitScript(()=>{
     localStorage.setItem('loam-v1:local-open','true')
-    Object.defineProperty(navigator,'userAgent',{value:'iPhone'})
+    Object.defineProperty(navigator,'userAgent',{value:'Android'})
     Object.defineProperty(navigator,'standalone',{value:true})
     const api=window as any
     api.starts=0

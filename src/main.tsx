@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { prepareSpeechAfterInteraction } from './lib/speechModel'
 import { reportFailure } from './lib/recovery'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { StrictMode } from 'react'
@@ -16,6 +17,8 @@ function analyticsUrl(url: string) {
   clean.hash = ''
   return clean.href
 }
+
+if (import.meta.env.PROD) prepareSpeechAfterInteraction()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   let registering = false

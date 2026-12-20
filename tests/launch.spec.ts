@@ -130,6 +130,47 @@ test('assistant deadline clears skeleton, retains text and supports retry',async
   await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','responding')
 })
 
+test('editor recovery actions share a row and close returns to Today',async({page})=>{
+  await local(page)
+  await page.setViewportSize({width:360,height:800})
+  await page.route('**/IdeaDrawer.tsx*',route=>route.fulfill({contentType:'application/javascript',body:'export function IdeaDrawer(){throw Error("test render failure")}'}))
+  await page.goto('/')
+  await page.getByRole('button',{name:'Capture a new idea'}).click()
+  const close=page.getByRole('button',{name:'Close editor'})
+  await expect(close).toBeVisible()
+  const left=await close.boundingBox()
+  const right=await page.getByRole('button',{name:'Reload app'}).boundingBox()
+  expect(left!.y).toBe(right!.y)
+  expect(left!.x+left!.width).toBeLessThan(right!.x)
+  await close.click()
+  await expect(close).toHaveCount(0)
+})
+
+test('Today resumes the featured idea directly',async({page})=>{
+  await local(page)
+  await page.addInitScript(()=>localStorage.setItem('loam-v1:ideas',JSON.stringify([{
+    id:'sample',title:'Garden notes',note:'Plant basil',tags:[],status:'seed',createdAt:new Date().toISOString()
+  }])))
+  await page.goto('/')
+  const card=page.getByRole('button',{name:/Continue writing.*Garden notes/})
+  await expect(card).toBeVisible()
+  await expect(page.getByText('I have five minutes')).toHaveCount(0)
+  await card.click()
+  await expect(page.getByLabel('Idea title',{exact:true})).toHaveValue('Garden notes')
+})
+
+test('capture after losing the network on Today',async({page})=>{
+  await local(page)
+  await page.setViewportSize({width:360,height:800})
+  await page.goto('/')
+  const capture=page.getByRole('button',{name:'Capture a new idea'})
+  await expect(capture).toBeVisible()
+  await page.route('**/*',route=>route.abort('internetdisconnected'))
+  await page.context().setOffline(true)
+  await capture.click()
+  await expect(page.getByText('Record Voice',{exact:true})).toBeVisible()
+})
+
 test('skeleton matches the requested screen and the assistant remains independent',async({page})=>{
   await local(page)
   await page.goto('/')
@@ -137,8 +178,7 @@ test('skeleton matches the requested screen and the assistant remains independen
     ['CalendarScreen','Calendar','calendar','Scheduled posts'],
     ['SettingsScreen','Open Settings','settings','Your profile'],
     ['StreakScreen','Rhythm','rhythm','Weekly activity'],
-    ['ClaudeScreen','Open AI helper','assistant','Go to sign in'],
-    ['IdeaDrawer','Capture a new idea','editor','Record Voice']
+    ['ClaudeScreen','Open AI helper','assistant','Go to sign in']
   ]){
     let release!:()=>void
     const hold=new Promise<void>(resolve=>{release=resolve})
@@ -251,7 +291,7 @@ test('a remembered workspace opens while a falsely online connection stalls auth
 })
 
 test('offline without an identified cache shows immediate recovery and retries when online', async ({page}) => {
-  await session(page, 'async()=>({data:{session}})')
+  await session(page, 'async()=>navigator.onLine ? {data:{session}} : {data:{session:null},error:new TypeError()}')
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'onLine', {configurable: true, value: false})
     localStorage.setItem('loam-account:other-owner:ideas', JSON.stringify([

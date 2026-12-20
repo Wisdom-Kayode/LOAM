@@ -3,6 +3,15 @@ import { test,expect,type Page } from '@playwright/test'
 // Independent browser profiles share a simulated PostgREST store. These tests
 // exercise the actual Supabase query builder, without using any user sessions.
 type Row = {owner_id:string;revision:number;payload:any}
+// A fulfilled Playwright route bypasses context.setOffline. Simulate a
+// transport outage separately from navigator.onLine, which can be stale.
+const disconnected=new WeakSet<Page>()
+async function setDisconnected(page:Page, offline:boolean){
+  if(offline)disconnected.add(page)
+  else disconnected.delete(page)
+  await page.context().setOffline(offline)
+}
+
 function accountStore(){
   const rows=new Map<string,Row>()
   async function connect(page:Page,id:string){
@@ -19,6 +28,7 @@ function accountStore(){
           onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}`})
     })
     await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**',async route=>{
+      if(disconnected.has(page))return route.abort('internetdisconnected')
       const request=route.request(),url=new URL(request.url())
       const current=rows.get(id)
       const method=request.method()
@@ -77,11 +87,11 @@ test('two devices restore account data, protect offline edits and isolate owners
     await click(second,'Capture a new idea')
     await second.getByLabel('Idea title').waitFor()
     await second.keyboard.press('Escape')
-    await second.context().setOffline(true)
+    await setDisconnected(second,true)
     await click(second,'Idea bank')
     await create(second,'Offline addition')
     await expect(second.getByText('Offline. Sync will retry when connected.')).toBeVisible()
-    await second.context().setOffline(false)
+    await setDisconnected(second,false)
     await expect.poll(()=>rows.get('owner')?.payload.ideas.length,{timeout:15000}).toBe(2)
     await click(page,'Close')
     await synced(page)
@@ -91,11 +101,11 @@ test('two devices restore account data, protect offline edits and isolate owners
     await third.goto('/')
     await synced(third)
     expect(rows.get('other')?.payload.ideas).toEqual([])
-    await second.context().setOffline(true)
+    await setDisconnected(second,true)
     await create(second,'Unsynced change')
     await create(page,'Newer cloud version')
     await synced(page)
-    await second.context().setOffline(false)
+    await setDisconnected(second,false)
     await expect.poll(()=>rows.get('owner')?.payload.ideas.length,{timeout:15000}).toBe(4)
     await expect(second.getByText('Newer cloud version',{exact:true})).toBeVisible()
     await expect(page.getByText('Unsynced change',{exact:true})).toBeVisible({timeout:20000})
@@ -244,7 +254,7 @@ test('a legacy voice idea keeps both devices’ new attachments after an offline
       await device.getByText(title,{exact:true}).first().click()
       await expect(device.locator('.loam-drawer audio')).toHaveCount(1)
     }
-    await second.context().setOffline(true)
+    await setDisconnected(second,true)
     await click(page,'+ Add note')
     await page.getByLabel(/Additional note/).fill('A different take')
     await click(page,'Save')
@@ -252,8 +262,54 @@ test('a legacy voice idea keeps both devices’ new attachments after an offline
     await second.locator('.loam-drawer input[type=file]').setInputFiles({name:'outline.txt',mimeType:'text/plain',buffer:Buffer.from('draft')})
     await expect(second.locator('a[download]')).toHaveCount(1)
     await click(second,'Save')
-    await second.context().setOffline(false)
+    await setDisconnected(second,false)
     await expect.poll(()=>Object.keys(rows.get('owner')?.payload.ideas[0]?.attachments??{}).length,{timeout:20000}).toBe(2)
     expect(rows.get('owner')?.payload.ideas[0].audioRecording.duration).toBe(1)
   }finally{await second.close()}
+})
+
+test('calendar catches up on resume and stale offline signals cannot block account sync',async({page,browser,baseURL})=>{
+  test.setTimeout(90000)
+  const {rows,connect}=accountStore()
+  const android=await browser.newPage({baseURL})
+  try{
+    await connect(page,'calendar-owner')
+    await page.goto('/#calendar')
+    await synced(page)
+    await connect(android,'calendar-owner')
+    await android.goto('/#calendar')
+    await synced(android)
+    await android.evaluate(()=>{
+      Object.defineProperty(navigator,'onLine',{configurable:true,value:false})
+      window.dispatchEvent(new Event('offline'))
+    })
+    await click(page,'Plan a post')
+    await page.getByLabel('Post title').fill('Calendar across devices')
+    await click(page,'Schedule post')
+    await expect.poll(()=>rows.get('calendar-owner')?.payload.ideas.length).toBe(1)
+    await android.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+    await expect(android.getByText('Calendar across devices',{exact:true})).toBeVisible({timeout:8000})
+    await expect(android.getByText(/Offline. Sync|You are offline/)).toHaveCount(0)
+    await android.addInitScript(()=>Object.defineProperty(navigator,'onLine',{value:false}))
+    await android.reload()
+    await synced(android)
+    await android.locator('button[aria-current=date]').click()
+    await click(android,'New post')
+    await android.getByLabel('Post title').fill('Return trip')
+    await click(android,'Schedule post')
+    await expect(page.getByText('Return trip',{exact:true})).toBeVisible({timeout:12000})
+    await click(page,'Close')
+    await android.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}))
+    await setDisconnected(android,true)
+    await android.evaluate(()=>window.dispatchEvent(new Event('offline')))
+    await expect(android.getByText('Offline. Sync will retry when connected.')).toHaveCount(1)
+    await page.locator('button[aria-current=date]').click()
+    await click(page,'New post')
+    await page.getByLabel('Post title').fill('Background catch-up')
+    await click(page,'Schedule post')
+    await expect.poll(()=>rows.get('calendar-owner')?.payload.ideas.length).toBe(3)
+    await setDisconnected(android,false)
+    await android.evaluate(()=>window.dispatchEvent(new Event('online')))
+    await expect(android.getByText('Background catch-up',{exact:true})).toHaveCount(1,{timeout:4000})
+  }finally{await android.close()}
 })

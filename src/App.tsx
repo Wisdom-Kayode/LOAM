@@ -32,7 +32,8 @@ import { LegalScreen } from './screens/LegalScreen'
 import { supabase } from './lib/supabase'
 import type { ChatSession, Idea, Profile } from './types'
 
-const IdeaDrawer = retryableLazy(async () => ({ default: (await loadScreen(() => import('./components/IdeaDrawer'))).IdeaDrawer }))
+// Capture must be available as soon as Today is interactive, even offline.
+import { IdeaDrawer } from './components/IdeaDrawer'
 import { localDate,weekStart } from './lib/planning'
 const CalendarScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/CalendarScreen'))).CalendarScreen }))
 const ClaudeScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/ClaudeScreen'))).ClaudeScreen }))
@@ -116,6 +117,8 @@ export default function App() {
     let active = true
     let restored = false
     let reading = false
+    let startedOffline = false
+    let attempt = 0
     const tryHomeScreen = canRestoreHomeScreenSession() && !entryPreview
 
     const unavailable = () => {
@@ -158,23 +161,26 @@ export default function App() {
     }).data.subscription
 
     const restore = async () => {
-      if (!active || restored || reading) return
-      if (!navigator.onLine) { unavailable(); return }
+      if (!active || restored || (reading && !(startedOffline && navigator.onLine))) return
+      startedOffline = !navigator.onLine
+      if (startedOffline) unavailable()
+      const current = ++attempt
       reading = true
       try {
         const { data, error } = await client.auth.getSession()
-        if (!active || restored) return
+        if (!active || restored || current !== attempt) return
         if (error) throw error
         const next = data.session ?? (tryHomeScreen ? await restoreHomeScreenSession() : null)
-        if (active && !restored) {
+        if (active && !restored && current === attempt) {
           if (next || navigator.onLine) finish(next)
           else unavailable()
         }
       } catch (error) {
+        if (current !== attempt) return
         if (active && !restored) reportFailure('session-start', error)
         unavailable()
       } finally {
-        reading = false
+        if (current === attempt) reading = false
       }
     }
     const online = () => { void restore() }
@@ -182,6 +188,8 @@ export default function App() {
     window.addEventListener('online', online)
     window.addEventListener('offline', unavailable)
     window.addEventListener('focus', online)
+    window.addEventListener('pageshow', online)
+    document.addEventListener('visibilitychange', online)
     online()
     return () => {
       active = false
@@ -190,6 +198,8 @@ export default function App() {
       window.removeEventListener('online', online)
       window.removeEventListener('offline', unavailable)
       window.removeEventListener('focus', online)
+      window.removeEventListener('pageshow', online)
+      document.removeEventListener('visibilitychange', online)
       subscription.unsubscribe()
     }
   }, [])
@@ -346,7 +356,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   )
 
   const [activeTab, setActiveTab] = useState<'today' | 'ideas' | 'calendar' | 'streak' | 'claude'>(() => { const tab = window.location.hash.slice(1); return tab === 'ideas' || tab === 'calendar' || tab === 'streak' ? tab : 'today' })
-  const online = useConnectivity()
+  const browserOnline = useConnectivity()
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantVisited, setAssistantVisited] = useState(false)
   useEffect(() => { if (assistantOpen) setAssistantVisited(true) }, [assistantOpen])
@@ -621,9 +631,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   }, [prefix, tourKey])
   useEffect(() => {
     if (tour === null) return
-    // Warm the two lazy screens before the tour needs their live targets.
+    // Warm the rhythm screen before the tour needs its live targets.
     if (tour === 0 && navigator.onLine) {
-      void import('./components/IdeaDrawer').catch(() => {})
       void import('./screens/StreakScreen').catch(() => {})
     }
     setShowSettings(false)
@@ -648,6 +657,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     setChatSessions(data.chat_sessions)
     if (data.tour && data.tour !== 'pending') setTour(null)
   }, Boolean(selectedIdea || (assistantOpen && assistantState === 'thinking') || replay), storageError || blocked.current.size > 0, offlineAccount)
+  const online = browserOnline || (sync.enabled && sync.state==='synced')
   const [copied, setCopied] = useState(false)
   const [confirmImport, setConfirmImport] = useState(false)
   const localIdeas = useMemo(() => email ? readStorage<Idea[]>(STORAGE_PREFIX,'ideas',[]).filter(i=>!/^[1-8]$/.test(i.id)) : [], [email])
@@ -726,7 +736,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       </Modal>}
       <main className="loam-workspace">
         {offlineAccount && <p className="loam-connection-banner" role="status">Using your account workspace on this device. Sync will resume after sign-in is restored.</p>}
-        {!online && !offlineAccount && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
+        {!online && !offlineAccount && !sync.enabled && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
         <div className="loam-screen-header"><button type="button" className="loam-logo-menu" aria-label="Open navigation" aria-expanded={menuOpen} onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setMenuOpen(true) }}><Icon name="menu" /></button><LoamLogo dark={resolvedDark} className="loam-header-wordmark" /><button type="button" className="loam-icon-button reminder-bell" aria-label={due ? "Reminders due" : "Reminders"} onClick={() => setRemindersOpen(true)}><Bell size={21}/>{due && <i />}</button></div>
         {sync.enabled && <section className="account-sync" aria-label="Account sync">
           <span role="status" className={sync.state==='offline' || sync.state==='failed' ? '' : 'loam-sr-only'}>

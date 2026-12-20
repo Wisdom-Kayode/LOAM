@@ -1,3 +1,4 @@
+import { isAppleMobile } from './displayMode'
 import { localSpeech } from './localSpeech'
 import { useEffect, useRef, useState } from 'react'
 
@@ -67,7 +68,7 @@ export function useDictation(append:(text:string)=>void) {
     if(session.current){session.current.stop();return}
     let local=false
     try{local=localStorage.getItem('loam-local-speech')==='1'}catch{ /* private mode */ }
-    if(!Speech || local || !navigator.onLine)return startLocal()
+    if(isAppleMobile() || !Speech || local || !navigator.onLine)return startLocal()
     setProblem('')
     setPhase('starting')
     let engine:Engine
@@ -144,7 +145,7 @@ export function useDictation(append:(text:string)=>void) {
       engine.onend=resumeAfterPause
       engine.onerror=({error})=>{
         if(done)return
-        if(!stopping && ['service-not-allowed','network','language-not-supported'].includes(error)){
+        if(!stopping && ['service-not-allowed','network','language-not-supported','aborted'].includes(error)){
           finish()
           startLocal()
           return
@@ -163,5 +164,5 @@ export function useDictation(append:(text:string)=>void) {
       else {finish();startLocal()}
     }
   }
-  return {phase,preview,problem,toggle,startLocal}
+  return {phase,preview,problem,toggle}
 }

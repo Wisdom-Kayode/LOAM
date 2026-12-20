@@ -10,13 +10,16 @@ import assert from 'node:assert/strict'
 const root=resolve('dist')
 const types={'.js':'application/javascript','.css':'text/css','.html':'text/html','.gz':'application/octet-stream','.webp':'image/webp','.svg':'image/svg+xml'}
 let downloads=0
-const server=createServer((req,res)=>{
+let releaseModel
+const gate=new Promise(resolve=>{releaseModel=resolve})
+const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost')
+ if(url.pathname==='/api/home-screen-session')return res.writeHead(204).end()
  const file=resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname))
  if(!file.startsWith(root+sep))return res.writeHead(404).end()
  try{
  const data=readFileSync(file)
- if(file.endsWith('.gz'))downloads++
+ if(file.endsWith('.gz')){downloads++;await gate}
  if(file.includes('vosk-')||file.endsWith('.gz'))console.log(url.pathname)
  res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Content-Length':data.length})
  res.end(data)
@@ -31,7 +34,10 @@ try{
  await p.addInitScript(wav=>{
  localStorage.setItem('loam-v1:local-open','true')
  localStorage.setItem('loam-v1:tour','completed')
- Object.defineProperty(window,'SpeechRecognition',{value:undefined})
+ Object.defineProperty(navigator,'userAgent',{value:'iPhone'})
+ Object.defineProperty(navigator,'standalone',{value:true})
+ Object.defineProperty(window,'SpeechRecognition',{value:class {start(){throw new Error('iPhone must bypass native speech')}}})
+ window.micRequests=0
  Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined})
  const simulated=!window.AudioContext
  if(simulated){
@@ -49,6 +55,7 @@ try{
    }
  }
  if(!navigator.mediaDevices)Object.defineProperty(navigator,'mediaDevices',{value:{}}); navigator.mediaDevices.getUserMedia=async()=>{
+ window.micRequests++
  if(simulated){
    window.playSample=()=>{
      const bytes=Uint8Array.from(atob(wav),c=>c.charCodeAt(0))
@@ -73,7 +80,11 @@ try{
  for(const offline of [false,true]){
  if(offline){await p.context().setOffline(true);await p.reload({waitUntil:'domcontentloaded'})}
  await p.getByLabel('Capture a new idea').click()
- if(!offline)assert.equal(downloads,0)
+ if(!offline){
+   for(let n=0;n<150 && !downloads;n++)await p.waitForTimeout(100)
+   assert.equal(downloads,1)
+   assert.equal(await p.evaluate(()=>window.micRequests),0)
+ }
  await p.getByText('Speech to Text',{exact:true}).click()
  await p.waitForFunction(()=>/^Listening|couldn’t|Couldn’t|disconnected/.test(document.querySelector('.loam-dictation')?.textContent||''))
  const label=await p.locator('.loam-dictation').innerText()
@@ -82,10 +93,12 @@ try{
  await p.evaluate(()=>window.playSample())
  await p.waitForTimeout(9400)
  await p.getByText('Stop dictation').click()
+ releaseModel()
  await p.getByText('Speech to Text',{exact:true}).waitFor()
  const words=await p.locator('.loam-idea-notes').inputValue()
  console.log({offline,words,downloads})
  assert.match(words,/one zero/)
+ assert.match(words,/eight zero three/)
  assert.equal(downloads,1)
  await p.getByRole('button',{name:'Save',exact:true}).click()
  }

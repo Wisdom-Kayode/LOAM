@@ -202,6 +202,8 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
   const retry=useRef<()=>Promise<boolean>>(async()=>true)
   useEffect(()=>{
     if(!enabled || !client) return
+    setState('checking')
+    let activeRead:AbortController|undefined
     let stopped=false, pending=false, running=false, external=false, recheck=false
     let timer=0, failures=0, known=0, connected=false
     const meta=prefix+':sync-v1'
@@ -215,6 +217,13 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       if(running) recheck=true
       else schedule(0)
     }
+    const reconnect=()=>{
+      // A request started on the previous network can otherwise block the
+      // new connection for the entire transfer timeout. Never abort a write.
+      activeRead?.abort()
+      wake()
+    }
+    const resume=()=>{ if(!document.hidden) wake() }
     const storage=(e:StorageEvent)=>{
       if(e.key?.startsWith(prefix+':')){
         external=true
@@ -227,6 +236,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       running=true
       pending=false
       const controller=new AbortController()
+      activeRead=controller
       // Allow slow transfers without keeping the first visit behind a loader.
       const reveal=window.setTimeout(()=>{if(!stopped)setReady(true)},12000)
       const timeout=window.setTimeout(()=>controller.abort(),90000)
@@ -236,7 +246,8 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         const localHash=await digest(local)
         if(stopped) return false
         if(fresh && !localStorage.getItem(meta)) writeVerified(meta,JSON.stringify({hash:localHash,fields:await fingerprints(local)}))
-        if(!navigator.onLine){setState('offline');return false}
+        // navigator.onLine can remain false after a mobile network switch.
+        // Probe the authenticated workspace even when that hint is stale.
         const prior=JSON.parse(localStorage.getItem(meta) ?? 'null')
         const read=()=>client.from('loam_workspaces')
         const clean=prior?.hash===localHash
@@ -244,7 +255,8 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         // downloading all recordings before uploading a local edit.
         let sameRevision=false
         if(prior?.revision && !external){
-          const check=await read().select('revision').eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
+          // Our reconnect loop owns retries, including on mobile handoffs.
+          const check=await read().select('revision').eq('owner_id',owner).abortSignal(controller.signal).maybeSingle().retry(false)
           if(check.error) throw check.error
           if(stopped) return false
           sameRevision=check.data?.revision===prior.revision
@@ -256,7 +268,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
           }
         }
         const result=sameRevision ? null : await read().select('revision,payload')
-          .eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
+          .eq('owner_id',owner).abortSignal(controller.signal).maybeSingle().retry(false)
         if(stopped) return false
         if(result?.error) throw result.error
         const row=(result?.data ?? null) as Row|null
@@ -272,6 +284,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         if(stopped || stale()){pending=true;return false}
         let revision=sameRevision ? prior.revision : row?.revision
         if(remoteHash!==hash){
+          activeRead=undefined
           const write=revision ? read().update({revision:revision+1,payload:next})
             .eq('owner_id',owner).eq('revision',revision)
             : read().insert({owner_id:owner,payload:next})
@@ -297,12 +310,20 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         setState('synced')
         return true
       }catch{
+        if(controller.signal.aborted && recheck) return false
         if(!stopped){
           setState(navigator.onLine?'failed':'offline')
-          schedule(Math.min(30000,1000*2**failures++))
+          if(!failures && !current.current.blocked && navigator.serviceWorker?.controller) {
+            void navigator.serviceWorker.ready.then(registration=>{
+              const manager=(registration as ServiceWorkerRegistration & {sync?:{register:(tag:string)=>Promise<void>}}).sync
+              return manager?.register('loam-account-reconnect')
+            }).catch(()=>{}) // Optional on browsers without background sync.
+          }
+          schedule(Math.min(15000,1000*2**failures++))
         }
         return false
       }finally{
+        activeRead=undefined
         clearTimeout(timeout)
         clearTimeout(reveal)
         running=false
@@ -320,14 +341,23 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         if(connected) wake()
       })
     window.addEventListener('loam-workspace-change',changed)
-    window.addEventListener('online',wake)
+    window.addEventListener('online',reconnect)
+    window.addEventListener('pageshow',wake)
+    document.addEventListener('resume',resume)
+    navigator.serviceWorker?.addEventListener('message',background)
+    function background(event:MessageEvent){
+      if(event.data==='loam-resume-sync')wake()
+    }
     window.addEventListener('offline',wake)
     window.addEventListener('focus',wake)
     document.addEventListener('visibilitychange',wake)
     window.addEventListener('storage',storage)
     let ticks=0
     const interval=setInterval(()=>{
-      if(!document.hidden && navigator.onLine && !running && (!connected || ++ticks%10===0)) wake()
+      // Realtime is primary. Check for missed events after sleep or a silent
+      // socket disconnect, backing off when the account request actually fails.
+      const cadence=document.hidden ? 20 : connected ? 5 : 1
+      if(!running && !failures && ++ticks%cadence===0) wake()
     },3000)
     schedule(0)
     return ()=>{
@@ -336,7 +366,11 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       clearTimeout(timer)
       clearInterval(interval)
       window.removeEventListener('loam-workspace-change',changed)
-      window.removeEventListener('online',wake)
+      window.removeEventListener('online',reconnect)
+      window.removeEventListener('pageshow',wake)
+      document.removeEventListener('resume',resume)
+      navigator.serviceWorker?.removeEventListener('message',background)
+      activeRead?.abort()
       window.removeEventListener('offline',wake)
       window.removeEventListener('focus',wake)
       document.removeEventListener('visibilitychange',wake)
