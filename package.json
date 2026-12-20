@@ -14,14 +14,14 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "lucide-react": "0.468.0",
-    "react": "19.0.0",
+    "react": "19.3.1",
     "react-dom": "19.0.0",
     "vosk-browser": "0.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "19.0.8",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.0.3",
     "@vitejs/plugin-react": "4.3.4",
     "tailwindcss": "^4.3.5",
