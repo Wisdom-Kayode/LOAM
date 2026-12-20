@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => {
             const html = String(bundle['index.html'].source)
             const core = ['./index.html', ...assets.filter(name => html.includes('/'+name)).map(name => './'+name)]
             if (!core.some(file=>file.endsWith('.js')) || !core.some(file=>file.endsWith('.css'))) throw Error('Missing offline entry assets')
-            const files = ['./index.html', './favicon.svg', './loam-assistant.svg', './manifest.webmanifest',
+            const files = ['./index.html', './speech-capture.js', './favicon.svg', './loam-assistant.svg', './manifest.webmanifest',
               './logos/loam-180.png', './logos/loam-192.png', './logos/loam-512.png',
               './logos/loam-icon-light.svg', './logos/loam-icon-dark.svg',
               './logos/loam-wordmark-light.svg', './logos/loam-wordmark-dark.svg', ...assets.map((name) => `./${name}`)]

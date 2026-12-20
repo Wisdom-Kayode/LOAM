@@ -124,10 +124,9 @@ export function IdeaDrawer({
   }
 
   const notesRef = useRef<HTMLTextAreaElement>(null)
-  const [keyboardHint,setKeyboardHint] = useState(false)
   function openKeyboard(){
     // iOS requires focus within the original tap, even from the Script tab.
-    flushSync(()=>{ setDrawerTab('details'); setKeyboardHint(true) })
+    flushSync(()=>{ setDrawerTab('details') })
     const field=notesRef.current
     if(field){
       field.focus()
@@ -341,9 +340,6 @@ export function IdeaDrawer({
             />
           </div>
 
-          {keyboardHint && drawerTab==='details' && <p className="loam-dictation" role="status">
-            Tap the microphone on your keyboard, then speak. Your words will appear in Notes.
-          </p>}
           {drawerTab === 'details' && (
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -354,7 +350,7 @@ export function IdeaDrawer({
                   rows={4}
                   placeholder="What’s the idea?"
                   ref={notesRef} value={draft.note}
-                  onChange={(e) => { setKeyboardHint(false); setDraft({ ...draft, note: e.target.value }) }}
+                  onChange={(e) => { setDraft({ ...draft, note: e.target.value }) }}
                 />
               </label>
 
@@ -370,14 +366,12 @@ export function IdeaDrawer({
                   }`}
                 disabled={busy || isRecording || dictation.phase==='finishing'}
                 onClick={()=>{
-                  if(dictation.keyboardOnly) return openKeyboard()
-                  setKeyboardHint(false)
                   setDrawerTab('details')
                   dictation.toggle()
                 }}
               >
                 <Icon name={isListening ? 'graphic_eq' : 'mic'} className="text-[17px]" />
-                <span>{dictation.phase==='starting' ? 'Starting…' : dictation.phase==='finishing' ? 'Finishing…' : isListening ? 'Stop dictation' : 'Speech to Text'}</span>
+                <span>{dictation.phase==='finishing' ? 'Finishing…' : isListening ? 'Stop dictation' : 'Speech to Text'}</span>
               </button>
 
               {/* 2.2: Voice recorder button */}
@@ -404,12 +398,12 @@ export function IdeaDrawer({
             </div>
 
             {isListening && <p className="loam-dictation" role="status">
-              {dictation.preview || (dictation.phase==='starting' ? 'Waiting for microphone access…' : dictation.phase==='finishing' ? 'Adding words to Notes…' : 'Listening… Speak now.')}
+              {dictation.preview || (dictation.phase==='preparing' ? 'Preparing English dictation on this device. First download is about 41 MB. Wait for Listening before speaking.' : dictation.phase==='starting' ? 'Starting microphone…' : dictation.phase==='finishing' ? 'Adding words to Notes…' : 'Listening… Speak now.')}
             </p>}
             {dictation.problem && <div className="loam-dictation" role="alert">
               <p>{dictation.problem}</p>
+              <button type="button" className="loam-action-chip" onClick={dictation.startLocal}>Use on-device English (41 MB)</button>
               <button type="button" className="loam-action-chip" onClick={openKeyboard}>Open Notes</button>
-              <p>Tap the microphone on your keyboard to dictate, if available.</p>
             </div>}
 
             {/* Live Audio Recording Player if recorded */}

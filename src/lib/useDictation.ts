@@ -1,5 +1,5 @@
+import { localSpeech } from './localSpeech'
 import { useEffect, useRef, useState } from 'react'
-import { isAppleMobile, isInstalledApp } from './displayMode'
 
 type Result = { isFinal?: boolean; 0?: {transcript:string} }
 type Engine = {
@@ -25,7 +25,7 @@ const problems:Record<string,string> = {
 }
 
 export function useDictation(append:(text:string)=>void) {
-  const [phase,setPhase]=useState<'idle'|'starting'|'listening'|'finishing'>('idle')
+  const [phase,setPhase]=useState<'idle'|'preparing'|'starting'|'listening'|'finishing'>('idle')
   const [preview,setPreview]=useState('')
   const [problem,setProblem]=useState('')
   const session=useRef<{stop():void;cancel():void}|null>(null)
@@ -40,15 +40,39 @@ export function useDictation(append:(text:string)=>void) {
 
   const api=window as Window & {SpeechRecognition?:Constructor;webkitSpeechRecognition?:Constructor}
   const Speech=api.SpeechRecognition || api.webkitSpeechRecognition
-  const keyboardOnly = !Speech || (isAppleMobile() && isInstalledApp())
+  const shortEnds=useRef(0)
 
-  function toggle() {
+  function startLocal(){
+    if(session.current || document.hidden)return
+    setProblem('')
+    setPhase('preparing')
+    const local=localSpeech({
+      append,partial:setPreview,
+      listening:()=>{
+        setPhase('listening')
+        try{localStorage.setItem('loam-local-speech','1')}catch{ /* private mode */ }
+      },
+      finished:message=>{
+        session.current=null
+        setPhase('idle')
+        setPreview('')
+        setProblem(message || '')
+      },
+    })
+    session.current={cancel:local.cancel,stop:()=>{setPhase('finishing');local.stop()}}
+  }
+
+  function toggle(resuming=false) {
+    if(!resuming) shortEnds.current=0
     if(session.current){session.current.stop();return}
-    if(!Speech){setProblem('This browser doesn’t support live dictation.');return}
+    let local=false
+    try{local=localStorage.getItem('loam-local-speech')==='1'}catch{ /* private mode */ }
+    if(!Speech || local || !navigator.onLine)return startLocal()
     setProblem('')
     setPhase('starting')
     let engine:Engine
     let done=false, stopping=false, received=false, committed=0, partial=''
+    let startedAt=Date.now()
     let timer:number
     function cancel(){
       done=true
@@ -82,7 +106,7 @@ export function useDictation(append:(text:string)=>void) {
         if(done || stopping)return
         window.clearTimeout(timer)
         setPhase('listening')
-        timer=window.setTimeout(()=>finish(problems['no-speech']),20000)
+        startedAt=Date.now()
       }
       engine.onresult=({results})=>{
         if(done)return
@@ -95,38 +119,49 @@ export function useDictation(append:(text:string)=>void) {
         }
         partial=list.slice(committed).map(text).filter(Boolean).join(' ')
         setPreview(partial)
-        if(!stopping){
-          window.clearTimeout(timer)
-          timer=window.setTimeout(stop,30000)
-        }
+
       }
-      engine.onend=()=>{
+      function resumeAfterPause(){
         if(done)return
-        // Android can end continuous recognition at the first pause. Only
-        // resume a productive session, never a denial, silent loop or user stop.
-        const resume = /Android/i.test(navigator.userAgent) && !stopping &&
-          !document.hidden && Boolean(received || partial)
+        if(stopping || document.hidden){finish();return}
+        // Don't loop forever if an unsupported engine immediately closes.
+        shortEnds.current = received || partial || Date.now()-startedAt>1500 ? 0 : shortEnds.current+1
+        if(shortEnds.current>=3){finish();startLocal();return}
         finish()
-        if(resume){
-          setPhase('starting')
-          const clear=()=>{
-            window.clearTimeout(timer)
-            session.current=null
-          }
-          session.current={cancel:clear,stop:()=>{clear();setPhase('idle')}}
-          timer=window.setTimeout(()=>{
-            clear()
-            if(document.hidden)setPhase('idle')
-            else toggle()
-          },300)
+        setProblem('')
+        setPhase('starting')
+        const clear=()=>{
+          window.clearTimeout(timer)
+          session.current=null
         }
+        session.current={cancel:clear,stop:()=>{clear();setPhase('idle')}}
+        timer=window.setTimeout(()=>{
+          clear()
+          if(document.hidden)setPhase('idle')
+          else toggle(true)
+        },250)
       }
-      engine.onerror=({error})=>finish(stopping ? '' : problems[error] || 'Dictation stopped. Try again.')
-      timer=window.setTimeout(()=>finish('Speech recognition didn’t start. Please try again.'),15000)
+      engine.onend=resumeAfterPause
+      engine.onerror=({error})=>{
+        if(done)return
+        if(!stopping && ['service-not-allowed','network','language-not-supported'].includes(error)){
+          finish()
+          startLocal()
+          return
+        }
+        if(error==='no-speech')resumeAfterPause()
+        else finish(stopping ? '' : problems[error] || 'Dictation stopped. Try again.')
+      }
+      timer=window.setTimeout(()=>{
+        if(done || stopping)return
+        finish()
+        startLocal()
+      },15000)
       engine.start()
     }catch(error){
-      finish(error instanceof Error && error.name==='NotAllowedError' ? problems['not-allowed'] : 'Couldn’t start dictation. Try again.')
+      if(error instanceof Error && error.name==='NotAllowedError')finish(problems['not-allowed'])
+      else {finish();startLocal()}
     }
   }
-  return {phase,preview,problem,toggle,keyboardOnly}
+  return {phase,preview,problem,toggle,startLocal}
 }

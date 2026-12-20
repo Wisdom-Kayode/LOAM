@@ -66,17 +66,38 @@ test('Android continues after a productive pause and stays stopped after a tap',
   expect(await page.evaluate(()=>(window as any).starts)).toBe(2)
 })
 
-test('iPhone Home Screen opens keyboard dictation on Notes even from Script',async({page})=>{
+test('iPhone Home Screen starts on the first tap, survives silence and cancels a pending restart',async({page})=>{
+  await page.clock.install()
   await page.addInitScript(()=>{
     localStorage.setItem('loam-v1:local-open','true')
     Object.defineProperty(navigator,'userAgent',{value:'iPhone'})
     Object.defineProperty(navigator,'standalone',{value:true})
-    Object.defineProperty(window,'webkitSpeechRecognition',{value:class {start(){throw Error('Unavailable')}}})
+    const api=window as any
+    api.starts=0
+    api.SpeechRecognition=undefined
+    api.webkitSpeechRecognition=class {
+      onstart!:()=>void
+      onend!:()=>void
+      start(){api.current=this;api.starts++;this.onstart()}
+      stop(){this.onend()}
+    }
   })
   await page.goto('/')
   await page.getByLabel('Capture a new idea').click()
   await page.getByText('Script',{exact:true}).click()
   await page.getByText('Speech to Text').click()
-  await expect(page.getByRole('textbox',{name:'Notes',exact:true})).toBeFocused()
-  await expect(page.getByText(/Tap the microphone on your keyboard/)).toBeVisible()
+  const stop=page.getByText('Stop dictation')
+  await expect(stop).toBeVisible()
+  await page.clock.fastForward(45000)
+  await page.evaluate(()=>(window as any).current.onerror({error:'no-speech'}))
+  await page.clock.fastForward(500)
+  expect(await page.evaluate(()=>(window as any).starts)).toBe(2)
+  await page.evaluate(()=>(window as any).current.onresult({results:[[{transcript:'A thought'}]]}))
+  await page.clock.fastForward(45000)
+  await expect(stop).toBeVisible()
+  await page.evaluate(()=>(window as any).current.onend())
+  await stop.evaluate((button:HTMLElement)=>button.click())
+  await page.clock.fastForward(1000)
+  await expect(page.getByRole('textbox',{name:'Notes',exact:true})).toHaveValue('A thought')
+  expect(await page.evaluate(()=>(window as any).starts)).toBe(2)
 })

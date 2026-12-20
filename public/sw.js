@@ -3,7 +3,8 @@ const cachePrefix = 'loam-offline-' + self.registration.scope + '|'
 const cacheName = cachePrefix + '/* version */'
 
 const core = /* core */ []
-const extras = files.filter(file => !core.includes(file))
+const optionalSpeech = files.filter(file => file.startsWith('./assets/vosk-'))
+const extras = files.filter(file => !core.includes(file) && !optionalSpeech.includes(file))
 
 async function store(cache, file) {
   const url = new URL(file, self.location.href)
@@ -62,6 +63,16 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   if (new URL(request.url).pathname.startsWith('/_vercel/')) return
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
+  if (optionalSpeech.some(file => new URL(file,self.registration.scope).href === request.url)) {
+    event.respondWith(caches.open(cacheName).then(async cache=>{
+      const hit=await cache.match(request,{ignoreVary:true})
+      if(hit)return hit
+      const response=await fetch(request)
+      if(response.ok)await cache.put(request,response.clone()).catch(()=>{})
+      return response
+    }))
+    return
+  }
   event.respondWith(caches.open(cacheName).then(async (cache) => {
     if (request.mode === 'navigate') {
       const url = new URL(request.url)

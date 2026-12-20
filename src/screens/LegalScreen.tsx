@@ -18,7 +18,7 @@ export function LegalScreen({ dark, page, contact }: {
           <h2>What Loam stores</h2>
           <p>LOAM uses browser storage on this device for ideas, notes, recordings, preferences, schedules and AI conversations. Signed-in workspaces also store this data, drafts and tour progress in your Supabase account for cross-device sync. A local studio stays separate until you choose to copy its work. Loam records account identifiers and AI request metadata to enforce usage limits.</p>
           <h2>AI and voice features</h2>
-          <p>When you ask the AI helper for a response, Loam sends the text you submit and any attached idea title to Anthropic. Drafting a script sends its title, notes, and hook. If you use voice dictation, your browser controls how it transcribes speech.</p>
+          <p>When you ask the AI helper for a response, Loam sends the text you submit and any attached idea title to Anthropic. Drafting a script sends its title, notes, and hook. Browser dictation may use your device provider’s speech service. On-device English dictation downloads a speech model and processes audio locally. Dictated text becomes part of your notes.</p>
           <h2>Usage and performance analytics</h2>
           <p>On the deployed site, Loam uses Vercel Web Analytics and Speed Insights to measure visits and page performance. Loam removes query strings and fragments from reported URLs and does not attach your display name, email, ideas, recordings, or AI conversations to analytics events.</p>
           <h2>Removing your data</h2>
