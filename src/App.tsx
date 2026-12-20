@@ -1,7 +1,7 @@
 import { AccountDialog } from './components/AccountDialog'
 import { NavigationDrawer } from './components/NavigationDrawer'
 import { recordIdeaWork } from './lib/monthlyRhythm'
-import { withSchedule, remindersFor, useReminderClock } from './lib/reminders'
+import { withSchedule, reminderDateTime, remindersFor, useReminderClock } from './lib/reminders'
 import { ReminderControls, disconnectPush } from './components/ReminderControls'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
@@ -660,6 +660,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     try {
       if (sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
       await disconnectPush()
+      try { localStorage.removeItem('loam-alert-offer:' + prefix) } catch { /* Storage unavailable */ }
       if (!await onExit(switchAccount)) throw Error('Sign-out failed')
     } finally {
       signingOut.current = false
@@ -720,7 +721,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         {!reminders.length && <p>No reminders yet. Schedule a post to add one.</p>}
         {reminders.filter(r => !r.advance || r.due > now).map(({item, at, advance}) => <button type="button" className="loam-tile w-full text-left" key={item.id + at}
           onClick={() => { setRemindersOpen(false); setSelectedIdea(item) }}>
-          <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {new Date(at).toLocaleString()}
+          <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {reminderDateTime(at)}
         </button>)}
       </Modal>}
       <main className="loam-workspace">

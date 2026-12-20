@@ -31,10 +31,9 @@
 }
 .loam-plan-field select { text-overflow: ellipsis; }
 .loam-plan-field textarea { resize: none; min-height: 54px; }
-.loam-plan-options { display: grid; grid-template-columns: minmax(0, min(8.75rem, 46%)) minmax(0, 1fr); gap: 10px; align-items: end; }
+.loam-plan-options { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px; align-items: end; }
 .loam-plan-reminder {
   align-self: end; margin: 0; min-width: 0; padding-block: 3px; color: var(--on-surface-variant);
   overflow-wrap: anywhere; font-size: .8125rem; line-height: 1.35;
 }
 @media (max-width: 340px) { .loam-plan-options { grid-template-columns: minmax(0, 1fr); } }
-.loam-plan-options input { width: min(100%, 8.75rem); }

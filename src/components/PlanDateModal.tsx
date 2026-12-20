@@ -1,3 +1,4 @@
+import { MinutePicker } from './MinutePicker'
 import { useState } from 'react'
 import type { Idea, ScheduledPost } from '../types'
 import { Icon } from './Icon'
@@ -56,10 +57,9 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
           </label>
         </>}
         <div className="loam-plan-options">
-          <label className="loam-plan-field">Time (optional)
-            <input type="time" value={scheduledTime}
-              onChange={(event) => setTime(event.target.value)} />
-          </label>
+          <div className="loam-plan-field">Time (optional)
+            <MinutePicker value={scheduledTime} onChange={setTime} />
+          </div>
           <p className="loam-plan-reminder">Reminders the day before and at {reminderTimeLabel(scheduledTime)}.</p>
         </div>
         <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule post</button>

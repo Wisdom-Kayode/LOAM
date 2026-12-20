@@ -1,3 +1,4 @@
+import { MinutePicker } from './MinutePicker'
 import { AssistantAvatar } from './AssistantAvatar'
 import { titleFromNotes } from '../lib/ideaTitles'
 import { reminderTimeLabel } from '../lib/reminders'
@@ -521,17 +522,12 @@ export function IdeaDrawer({
                   />
                 </label>
 
-                <label className="flex flex-col gap-gutter-xs">
+                <div className="flex flex-col gap-gutter-xs">
                   <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     TIME
                   </span>
-                  <input
-                    type="time"
-                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary font-mono"
-                    value={draft.scheduledTime ?? ''}
-                    onChange={(e) => setDraft({ ...draft, scheduledTime: e.target.value })}
-                  />
-                </label>
+                  <MinutePicker value={draft.scheduledTime} onChange={scheduledTime=>setDraft({...draft,scheduledTime})} />
+                </div>
               </div>
 
               <p className="loam-muted text-sm">Automatic reminders the day before and at {reminderTimeLabel(draft.scheduledTime)}.</p>

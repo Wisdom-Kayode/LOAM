@@ -75,7 +75,7 @@
 .loam-editor-options > summary { cursor: pointer; padding: 10px 0; font-size: .875rem; font-weight: 700; }
 .loam-editor-date-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 8.75rem);
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 12px;
 }
 .loam-drawer .loam-editor-date-fields input {
@@ -91,7 +91,6 @@
   min-width: 0;
   text-align: start;
 }
-.loam-editor-date-fields input[type="time"] { width: min(8.75rem, 100%); }
 @media (max-width: 350px) {
   .loam-editor-date-fields { grid-template-columns: minmax(0, 1fr); }
 }

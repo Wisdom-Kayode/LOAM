@@ -1,0 +1,12 @@
+.loam-minute {
+  display:flex; align-items:center; width:fit-content; border-radius:12px;
+  background:var(--surface); border:1px solid var(--loam-line); color:var(--fg);
+}
+.loam-minute > select[aria-label] {
+  appearance:none; -webkit-appearance:none; border:0; background:transparent;
+  text-align:center; text-align-last:center; font:inherit; font-size:1rem;
+  font-variant-numeric:tabular-nums; color:inherit; padding:0; cursor:pointer;
+  width:2.75rem; min-width:44px; height:44px; border-radius:10px;
+}
+.loam-minute > select:focus-visible { outline:2px solid var(--studio-accent); }
+.loam-minute option { background:var(--surface); color:var(--fg); }

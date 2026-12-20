@@ -57,8 +57,13 @@ test('two devices restore account data, protect offline edits and isolate owners
     await connect(page,'owner')
     await page.goto('/')
     await synced(page)
+    const payloadReads:string[]=[]
+    page.on('request',request=>{
+      if(request.method()==='GET' && new URL(request.url()).searchParams.get('select')?.includes('payload')) payloadReads.push(request.url())
+    })
     await create(page,'Cross device notes')
     await synced(page)
+    expect(payloadReads).toHaveLength(0)
     await click(page,'Open navigation')
     await click(page,'Open Settings')
     await click(page,'Dark')

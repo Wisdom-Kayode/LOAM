@@ -40,7 +40,7 @@ export function StreakScreen({ profile, ideas, onCapture, onSetGoal }: {
     <section className="loam-tile rhythm-card">
       <h2>Upcoming posts</h2>
       {upcoming.length ? upcoming.map(post => <p className="loam-screen-header" key={post.id}>
-        <strong>{post.title}</strong><span>{shortDate(post.scheduledFor!)} {post.scheduledTime}</span>
+        <strong>{post.title}</strong><span>{shortDate(post.scheduledFor!)} {post.scheduledTime?.slice(0,5)}</span>
       </p>) : <p className="loam-muted">Plan your next post in Calendar.</p>}
     </section>
     <section className="loam-tile rhythm-card">

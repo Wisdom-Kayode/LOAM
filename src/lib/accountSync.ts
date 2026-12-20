@@ -202,7 +202,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
   const retry=useRef<()=>Promise<boolean>>(async()=>true)
   useEffect(()=>{
     if(!enabled || !client) return
-    let stopped=false, pending=false, running=false, external=false
+    let stopped=false, pending=false, running=false, external=false, recheck=false
     let timer=0, failures=0, known=0, connected=false
     const meta=prefix+':sync-v1'
     const schedule=(delay=250)=>{
@@ -211,7 +211,10 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       timer=window.setTimeout(()=>void sync(),delay)
     }
     const changed=()=>{ pending=true; setState('checking'); schedule() }
-    const wake=()=>schedule(0)
+    const wake=()=>{
+      if(running) recheck=true
+      else schedule(0)
+    }
     const storage=(e:StorageEvent)=>{
       if(e.key?.startsWith(prefix+':')){
         external=true
@@ -224,7 +227,9 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       running=true
       pending=false
       const controller=new AbortController()
-      const timeout=window.setTimeout(()=>controller.abort(),known ? 45000 : 12000)
+      // Allow slow transfers without keeping the first visit behind a loader.
+      const reveal=window.setTimeout(()=>{if(!stopped)setReady(true)},12000)
+      const timeout=window.setTimeout(()=>controller.abort(),90000)
       try {
         if(current.current.blocked) throw Error('Unreadable cache')
         const local=cache(prefix)
@@ -235,36 +240,40 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         const prior=JSON.parse(localStorage.getItem(meta) ?? 'null')
         const read=()=>client.from('loam_workspaces')
         const clean=prior?.hash===localHash
-        if(clean && prior.revision && !external){
+        // An unchanged revision means we already have the merge base. Avoid
+        // downloading all recordings before uploading a local edit.
+        let sameRevision=false
+        if(prior?.revision && !external){
           const check=await read().select('revision').eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
           if(check.error) throw check.error
           if(stopped) return false
-          if(check.data?.revision===prior.revision && !pending && !external){
+          sameRevision=check.data?.revision===prior.revision
+          if(clean && sameRevision && !pending && !external){
             known=prior.revision
             failures=0
             setState('synced')
             return true
           }
         }
-        const result=await read().select('revision,payload')
+        const result=sameRevision ? null : await read().select('revision,payload')
           .eq('owner_id',owner).abortSignal(controller.signal).maybeSingle()
         if(stopped) return false
-        if(result.error) throw result.error
-        const row=result.data as Row|null
+        if(result?.error) throw result.error
+        const row=(result?.data ?? null) as Row|null
         if(row) validate(row.payload)
-        const remoteHash=row && await digest(row.payload)
+        const remoteHash=sameRevision ? prior.hash : row && await digest(row.payload)
         let next=local
         if(row && remoteHash!==localHash && row.revision!==prior?.revision){
           next=clean ? row.payload : await reconcile(local,row.payload,prior?.fields)
         }
-        const hash=await digest(next)
+        const hash=next===local ? localHash : await digest(next)
         const fields=await fingerprints(next)
         const stale=()=>pending || canonical(cache(prefix))!==canonical(local)
         if(stopped || stale()){pending=true;return false}
-        let revision=row?.revision
+        let revision=sameRevision ? prior.revision : row?.revision
         if(remoteHash!==hash){
-          const write=row ? read().update({revision:row.revision+1,payload:next})
-            .eq('owner_id',owner).eq('revision',row.revision)
+          const write=revision ? read().update({revision:revision+1,payload:next})
+            .eq('owner_id',owner).eq('revision',revision)
             : read().insert({owner_id:owner,payload:next})
           const saved=await write.select('revision').abortSignal(controller.signal).maybeSingle()
           if(stopped) return false
@@ -295,9 +304,11 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         return false
       }finally{
         clearTimeout(timeout)
+        clearTimeout(reveal)
         running=false
         if(!stopped) setReady(true)
-        if(pending) schedule()
+        if(pending || recheck) schedule()
+        recheck=false
       }
     }
     retry.current=sync

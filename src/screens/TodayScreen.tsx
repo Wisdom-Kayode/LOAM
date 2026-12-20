@@ -1,4 +1,4 @@
-import { remindersFor } from '../lib/reminders'
+import { reminderDateTime, remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
 import { Flame, Mic, Pencil, Upload } from 'lucide-react'
@@ -136,7 +136,7 @@ export function TodayScreen({
       </section>
       {fileError && <p role="alert">{fileError}</p>}
 
-      {ideas.filter((idea) => remindersFor(idea).some(alert => alert.at <= Date.now())).map((idea) => <button key={idea.id} type="button" className="loam-tile text-left" onClick={() => onSelectIdea(idea)}><strong>{idea.title}</strong><p>{'Due ' + new Date(remindersFor(idea)[0].due).toLocaleString()}</p></button>)}
+      {ideas.filter((idea) => remindersFor(idea).some(alert => alert.at <= Date.now())).map((idea) => <button key={idea.id} type="button" className="loam-tile text-left" onClick={() => onSelectIdea(idea)}><strong>{idea.title}</strong><p>{'Due ' + reminderDateTime(remindersFor(idea)[0].due)}</p></button>)}
 
       {upcoming.length > 0 && <section className="grid gap-2" aria-label="Upcoming posts">
 
@@ -146,7 +146,7 @@ export function TodayScreen({
 
           <button key={idea.id} type="button" className="loam-tile loam-post-row" onClick={() => onSelectIdea(idea)}>
 
-            <span className="loam-post-copy"><strong>{idea.title}</strong><span className="loam-muted">{idea.scheduledFor}{idea.scheduledTime && ' at ' + idea.scheduledTime}</span></span>
+            <span className="loam-post-copy"><strong>{idea.title}</strong><span className="loam-muted">{idea.scheduledFor}{idea.scheduledTime && ' at ' + idea.scheduledTime?.slice(0,5)}</span></span>
 
             <span className={'loam-badge ' + getUrgencyBadge(urgency).badgeClass}>{getUrgencyBadge(urgency).label}</span>
 
