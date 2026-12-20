@@ -2,6 +2,52 @@ import { expect, test } from '@playwright/test'
 import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
+
+test('enabling notifications dismisses setup and the off switch lives in Settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    const account = 'notification-test'
+    localStorage.setItem(`loam-account:${account}:tour`, 'completed')
+    let permission = 'default'
+    let subscribed = false
+    const subscription = { endpoint: 'https://example.invalid/push', toJSON: () => ({}), unsubscribe: async () => true }
+    Object.defineProperty(window, 'Notification', { value: {
+      get permission() { return permission },
+      requestPermission: async () => { permission = 'granted'; return permission },
+    } })
+    Object.defineProperty(window, 'PushManager', { value: class {} })
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => ({
+      active: {}, pushManager: {
+        getSubscription: async () => subscribed ? subscription : null,
+        subscribe: async () => { subscribed = true; return subscription },
+      },
+    }) })
+  })
+  await page.route('**/src/components/ReminderControls.tsx*', async route => {
+    const response = await route.fetch()
+    const source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
+    await route.fulfill({ response, body: source })
+  })
+  await page.route('**/src/lib/supabase.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+    export const supabase = {
+      auth: {
+        getSession: async () => ({data:{session:{user:{id:'notification-test',email:'test@example.invalid',user_metadata:{display_name:'Tester'}}}}}),
+        onAuthStateChange: () => ({data:{subscription:{unsubscribe(){}}}}),
+      },
+      functions: {invoke: async () => ({ data: { registered: true } })},
+    };` }))
+  await page.goto('/#calendar')
+  await page.getByRole('button', { name: 'Plan a post' }).click()
+  await page.getByLabel('Post title').fill('Draft a newsletter')
+  await page.getByRole('button', { name: 'Schedule post' }).click()
+  const setup = page.getByRole('dialog', { name: 'Post reminders' })
+  await setup.getByRole('button', { name: 'Enable notifications' }).click()
+  await expect(setup).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn off notifications on this device' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('button', { name: 'Open Settings' }).click()
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Turn off notifications on this device' })).toBeVisible()
+})
 test('date-only posts use 9 AM and clearing the schedule cancels both alerts',()=>{
   const planned=withSchedule(idea,'2030-01-01')
   const [due,early]=remindersFor(planned)

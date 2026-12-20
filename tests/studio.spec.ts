@@ -116,7 +116,30 @@ test('storage failure keeps the editor open instead of claiming a successful sav
   await page.getByRole('textbox', { name: 'Idea title' }).fill('Do not lose this draft')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Idea title' })).toHaveValue('Do not lose this draft')
-  await expect(page.getByText('Could not save on this device. Keep your draft open and free some browser storage.')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Device storage is full.' })).toBeVisible()
+  const downloadEvent = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download draft' }).click()
+  expect((await downloadEvent).suggestedFilename()).toBe('loam-idea-draft.json')
+})
+
+test('Save retries after releasing the current draft when storage is full', async ({ page }) => {
+  await page.getByRole('button', { name: 'Capture a new idea' }).click()
+  await page.getByLabel('Idea title').fill('Keep the recording draft')
+  await expect(page.getByText('Draft saved on this device.')).toBeVisible()
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'loam-v1:ideas' && this.getItem('loam-v1:editing-draft')) {
+        throw new DOMException('Both copies exceed quota', 'QuotaExceededError')
+      }
+      return original.call(this, key, value)
+    }
+  })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'New idea' })).toHaveCount(0)
+  await expect(page.getByText('Idea saved on this device')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Keep the recording draft', { exact: true }).first()).toBeVisible()
 })
 
 test('AI failure retains input and retry does not duplicate submissions', async ({ page }) => {

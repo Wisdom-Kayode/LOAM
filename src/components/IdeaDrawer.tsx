@@ -1,4 +1,6 @@
 import { AssistantAvatar } from './AssistantAvatar'
+import { titleFromNotes } from '../lib/ideaTitles'
+import { reminderTimeLabel } from '../lib/reminders'
 import { writeVerified } from '../lib/recovery'
 import { assistantFeedback, type AssistantState } from '../lib/feedback'
 import { Icon } from './Icon'
@@ -13,6 +15,17 @@ Idea,
 Status
 } from '../types'
 
+function downloadDraft(idea: Idea) {
+  const file = new Blob([JSON.stringify(idea, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'loam-idea-draft.json'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
 
 export function IdeaDrawer({
   focusVoice = false, preview = false, assistantState, animate, saveError,
@@ -35,7 +48,7 @@ export function IdeaDrawer({
   isNew: boolean
   aiAvailable: boolean
   onClose: () => void
-  onSave: (i: Idea) => void
+  onSave: (i: Idea, draftKey: string) => void
   onDelete: (draft: Idea) => void
   relatedIdeas: Idea[]
   draftStorageKey: string
@@ -49,9 +62,16 @@ export function IdeaDrawer({
       return (primary && primary.id !== idea.id) || localStorage.getItem(alternate) ? alternate : draftStorageKey
     } catch { return alternate }
   })
+  const repairGeneratedTitle = (current: Idea) => {
+    const note = current.note.trim()
+    const source = [40, 80].includes(current.title.length) ? note : ''
+    return source.length > current.title.length && source.startsWith(current.title)
+      ? { ...current, title: titleFromNotes(source) }
+      : current
+  }
   const [draft, setDraft] = useState<Idea>(() => {
     if (preview) return idea
-    try { const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); return cached?.id === idea.id ? cached : idea } catch { return idea }
+    try { const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null'); return repairGeneratedTitle(cached?.id === idea.id ? cached : idea) } catch { return repairGeneratedTitle(idea) }
   })
   const dirty = useRef(isNew && !preview && Boolean(idea.note || idea.title))
   const [draftPersistence, setDraftPersistence] = useState('')
@@ -134,7 +154,7 @@ export function IdeaDrawer({
   }
   const extras = Object.entries(draft.attachments ?? {})
   const firstExtra = extras.find(([,a]) => a.kind !== 'note' || a.text.trim())?.[1]
-  const fallbackTitle = firstExtra?.kind === 'file' ? firstExtra.name : firstExtra?.kind === 'note' ? firstExtra.text.trim().slice(0,80) : 'Voice idea'
+  const fallbackTitle = firstExtra?.kind === 'file' ? firstExtra.name : firstExtra?.kind === 'note' ? titleFromNotes(firstExtra.text) : 'Voice idea'
   const recordingTimerRef = useRef<any>(null)
 
   useEffect(() => {
@@ -197,7 +217,7 @@ export function IdeaDrawer({
         if (transcript.trim()) {
           setDraft((prev) => ({
             ...prev,
-            title: prev.title ? prev.title : transcript.slice(0, 40),
+            title: prev.title || titleFromNotes(transcript),
             note: prev.note ? `${prev.note} ${transcript}` : transcript,
           }))
         }
@@ -328,25 +348,31 @@ export function IdeaDrawer({
             type="button"
             className="loam-primary-button loam-editor-save"
             disabled={busy || isRecording || (!firstExtra && !draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
-            onClick={() => onSave({ ...draft, title: draft.title.trim() || draft.note.trim().slice(0, 80) || fallbackTitle, updatedAt: new Date().toISOString() })}
+            onClick={() => onSave({ ...draft, title: draft.title.trim() || titleFromNotes(draft.note) || fallbackTitle, updatedAt: new Date().toISOString() }, storageKey)}
           >
             Save
           </button>
         </header>
 
         <div className="loam-editor-body">
-          {saveError && <p role="alert">{saveError}</p>}
+          {saveError && <div className="loam-editor-save-error">
+            <p role="alert">{saveError}</p>
+            <button type="button" className="loam-action-chip" onClick={() => downloadDraft(draft)}>Download draft</button>
+          </div>}
           {assistantState === 'offline' && <p role="status">Offline. Reconnect to generate a script.</p>}
           {aiError && <p role="alert">{aiError}</p>}
           <div data-tour={preview ? "methods" : undefined} className={preview ? undefined : "contents"}>
-          <input
-            className="loam-editor-title"
-            aria-label="Idea title"
-            placeholder="Idea title (optional)"
-            maxLength={200}
-            value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          />
+          <div className="loam-editor-title-field">
+            <span aria-hidden="true" className="loam-editor-title">{draft.title || 'Idea title (optional)'}{' '}</span>
+            <textarea rows={1}
+              className="loam-editor-title"
+              aria-label="Idea title"
+              placeholder="Idea title (optional)"
+              maxLength={200}
+              value={draft.title}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value.replace(/[\r\n]+/g, ' ') })}
+            />
+          </div>
 
           {drawerTab === 'details' && (
               <label className="flex flex-col gap-gutter-xs">
@@ -428,9 +454,9 @@ export function IdeaDrawer({
               {a.kind === 'note' && <textarea aria-label={'Additional note '+(index+1)} rows={3}
                 value={a.text} onChange={e => updateAttachment(id,{kind:'note',text:e.target.value})} />}
             </section>)}
-            <div className="flex gap-4">
-              <button type="button" onClick={() => updateAttachment(crypto.randomUUID(),{kind:'note',text:''})}>+ Add note</button>
-              <button type="button" disabled={busy || isRecording} onClick={() => fileInput.current?.click()}>+ Attach documents</button>
+            <div className="loam-editor-suggestions">
+              <button className="loam-action-chip" type="button" onClick={() => updateAttachment(crypto.randomUUID(),{kind:'note',text:''})}>+ Add note</button>
+              <button className="loam-action-chip" type="button" disabled={busy || isRecording} onClick={() => fileInput.current?.click()}>+ Attach documents</button>
               <input hidden type="file" multiple ref={fileInput} onChange={e => {
                 void addFiles(Array.from(e.target.files ?? []))
                 e.target.value = ''
@@ -508,13 +534,13 @@ export function IdeaDrawer({
                 </label>
               </div>
 
-              <p className="loam-muted text-sm">Automatic reminders the day before and at {draft.scheduledTime || '9:00 AM'}.</p>
+              <p className="loam-muted text-sm">Automatic reminders the day before and at {reminderTimeLabel(draft.scheduledTime)}.</p>
               </details>
-          {!isNew && <details className="loam-editor-options"><summary>Develop this idea</summary>
+          {!isNew && <details className="loam-editor-options"><summary className="loam-develop-heading">Develop this idea</summary>
             <div className="loam-editor-fields">
             <label>Your next small step<input maxLength={200} value={draft.nextStep ?? ''} placeholder="Choose a hook or add an example"
               onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
-            <div className="loam-editor-suggestions">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-inverse-button" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
+            <div className="loam-editor-suggestions">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-action-chip" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
             <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
 
             <label>Recording transcript<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>

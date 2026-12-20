@@ -53,10 +53,12 @@ test('scheduler fits long idea titles and can save a timed reminder', async ({ p
   await page.getByRole('button', { name: 'Capture a new idea' }).click()
   const title = 'A very long title for an idea that must fit in the scheduler on a narrow phone '.repeat(2).trim()
   await page.getByLabel('Idea title').fill(title)
+  expect((await page.getByLabel('Idea title').boundingBox())!.height).toBeGreaterThan(55)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await page.getByRole('button', { name: 'Plan a post' }).click()
   const planner = page.getByRole('dialog', { name: 'Schedule a post' })
+  await expect(planner.getByRole('option')).toHaveText(/…$/)
   const assertFits = async () => {
     await expect(planner.getByRole('button', { name: 'Schedule post' })).toBeInViewport()
     await expect.poll(() => planner.evaluate(el => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }))).toEqual({ x: 0, y: 0 })

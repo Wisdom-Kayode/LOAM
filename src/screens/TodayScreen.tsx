@@ -112,8 +112,8 @@ export function TodayScreen({
           <Icon name="arrow_forward" />
         </button>
         {next && <div className="resume-options">
-          <button type="button" aria-pressed={shortSession} onClick={() => setShortSession(!shortSession)}>I have five minutes</button>
-          {next.status === 'scripted' && <button type="button" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as posted</button>}
+          <button type="button" className="loam-action-chip" aria-pressed={shortSession} onClick={() => setShortSession(!shortSession)}>I have five minutes</button>
+          {next.status === 'scripted' && <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as posted</button>}
         </div>}
         {next && (shortSession || next.nextStep) && <p className="loam-resume">Next: {shortSession ? (!next.hook ? 'Try writing one opening sentence.' : 'Add one concrete example to your notes.') : next.nextStep}</p>}
       </section>

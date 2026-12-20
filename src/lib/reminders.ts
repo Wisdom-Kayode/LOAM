@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { Idea } from '../types'
 
+export function reminderTimeLabel(time?: string) {
+  const match = time?.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/)
+  const hours = match ? Number(match[1]) : 9
+  const minutes = match ? Number(match[2]) : 0
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(undefined, {
+    hour: 'numeric', minute: '2-digit',
+  })
+}
+
 export function withSchedule(idea:Idea, date?:string, time?:string):Idea {
   const local = date ? date + 'T' + (time || '09:00') : undefined
   const result = {...idea, scheduledFor: date || undefined, scheduledTime: time || undefined,

@@ -15,13 +15,13 @@ import { AssistantAvatar } from './components/AssistantAvatar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ScreenSkeleton } from './components/Skeleton'
 import { AssistantSheet } from './components/AssistantSheet'
-import { writeVerified, reportFailure } from './lib/recovery'
+import { writeVerified, saveIdeasWithDraft, reportFailure } from './lib/recovery'
 import { finishLaunch } from './SplashScreen'
 import { useConnectivity } from './lib/connectivity'
 import type { AssistantState } from './lib/feedback'
 import { LoamLogo } from './components/LoamLogo'
 import { Icon } from './components/Icon'
-import { Suspense, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { profileDefault } from './data'
 import { LandingPage } from './LandingPage'
@@ -418,6 +418,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
   const due = reminders.some(alert => alert.at <= now)
   const [offerAlerts, setOfferAlerts] = useState(false)
+  const closeNotificationOffer = useCallback(() => {
+    setOfferAlerts(false)
+    try { localStorage.setItem('loam-alert-offer:' + prefix, '1') } catch { /* storage unavailable */ }
+  }, [prefix])
   function offerNotifications() {
     if (!email) return
     try { if (!localStorage.getItem('loam-alert-offer:' + prefix)) setOfferAlerts(true) }
@@ -476,7 +480,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     toastTimer.current = setTimeout(() => setToastMessage(null), msg.startsWith('Moved to Trash') ? 6500 : 2600)
   }
 
-  const saveIdea = (updated: Idea) => {
+  const saveIdea = (updated: Idea, draftKey: string) => {
     const previous = ideas.find((idea) => idea.id === updated.id)
     const rescheduled = updated.scheduledFor !== previous?.scheduledFor || updated.scheduledTime !== previous?.scheduledTime
     if (rescheduled) updated = withSchedule(updated, updated.scheduledFor, updated.scheduledTime)
@@ -484,9 +488,17 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     const next = previous ? ideas.map((idea) => idea.id === saved.id ? saved : idea) : [saved, ...ideas]
     try {
       if (blocked.current.has('ideas')) throw new Error('Ideas unavailable')
-      writeVerified(prefix + ':ideas', JSON.stringify(next))
+      saveIdeasWithDraft(prefix + ':ideas', JSON.stringify(next), draftKey, updated.id)
     }
-    catch { setStorageError(true); setAssistantState('error'); setSaveError('Could not save on this device. Keep your draft open and free some browser storage.'); return }
+    catch (error) {
+      reportFailure('idea-save', error)
+      setStorageError(true)
+      setAssistantState('error')
+      setSaveError(error instanceof DOMException && error.name === 'QuotaExceededError'
+        ? 'Device storage is full. Download a copy of this draft before freeing space and trying again.'
+        : 'Could not save on this device. Download a copy of this draft or try saving again.')
+      return
+    }
     if (rescheduled && saved.scheduledFor && saved.status !== 'posted') offerNotifications()
     setIdeas(next)
     setSelectedIdea(null)
@@ -697,13 +709,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         onClose={() => setAccountDialog(null)} onSignOut={signOut} onSwitchAccount={() => signOut(true)} onDelete={onDeleteAccount}
         onConfirmDelete={() => setAccountDialog('delete')} />}
       {/* Main Screen Content */}
-      {offerAlerts && !selectedIdea && <Modal label="Post reminders" className="loam-modal" onClose={() => setOfferAlerts(false)}>
+      {offerAlerts && !selectedIdea && <Modal label="Post reminders" className="loam-modal" onClose={closeNotificationOffer}>
         <h2>Post reminders</h2>
-        <ReminderControls signedIn={!!email} />
-        <button type="button" className="loam-text-button" onClick={() => {
-          setOfferAlerts(false)
-          try { localStorage.setItem('loam-alert-offer:' + prefix,'1') } catch { /* storage unavailable */ }
-        }}>Close</button>
+        <ReminderControls signedIn={!!email} onEnabled={closeNotificationOffer} />
+        <button type="button" className="loam-action-chip" onClick={closeNotificationOffer}>Close</button>
       </Modal>}
       {remindersOpen && <Modal label="Reminders" className="loam-modal" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>

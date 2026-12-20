@@ -1144,7 +1144,13 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .resume-action .loam-focus-label { font-weight:700; font-size:1.12rem; opacity:1; margin:0 }
 .resume-action .loam-icon { grid-area:1 / 2 / 3; width:36px; height:36px; border-radius:50%; padding:7px; background:#ffffffad; color:#142134 }
 .resume-options { display:flex; gap:12px; flex-wrap:wrap }
-.resume-options button { font-size:.85rem; min-height:32px; text-decoration:underline; text-underline-offset:3px }
+.loam-action-chip {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 36px;
+  padding: 4px 11px; border: 1px solid color-mix(in srgb, var(--studio-ink) 40%, var(--loam-line));
+  border-radius: 9px; background: var(--studio-dialog-surface); color: var(--studio-ink);
+  font-size: .8125rem; font-weight: 700; text-decoration: none;
+}
+.loam-action-chip:hover, .loam-action-chip[aria-pressed="true"] { background: var(--studio-tint); }
 .loam-today-feature .loam-resume { font-size:.875rem; overflow-wrap:anywhere }
 .quick-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
 .quick-actions button { display:grid; justify-items:center; gap:6px; background:var(--surface-lowest); box-shadow:0 4px 13px #28497810; border:1px solid var(--loam-line); padding:14px 0; border-radius:17px; font-size:.9rem; font-weight:600 }

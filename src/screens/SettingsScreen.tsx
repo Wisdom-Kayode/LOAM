@@ -1,5 +1,6 @@
 import { WeeklyGoalStepper } from '../components/WeeklyGoalStepper'
 import { Sun, Moon, Monitor } from 'lucide-react'
+import { ReminderControls } from '../components/ReminderControls'
 import { InstallLoam } from '../components/InstallLoam'
 import { ProfileNameForm } from '../components/ProfileNameForm'
 import { Icon } from '../components/Icon'
@@ -132,6 +133,10 @@ export function SettingsScreen({
         <button type="button" className="loam-inverse-button" onClick={onReplay}>Replay studio tour</button>
       </section>
       <InstallLoam settings />
+      {email && <section className="loam-tile" aria-label="Notifications">
+        <h2 className="font-title text-title-md">Notifications</h2>
+        <ReminderControls signedIn manage />
+      </section>}
       {email && <section className="rounded-lg bg-light-surface-container-low/85 dark:bg-dark-surface-container/85 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-gutter-lg flex flex-col gap-3">
         <div className="flex flex-col gap-gutter-xs">
           <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Account</h2>

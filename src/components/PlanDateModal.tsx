@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Idea, ScheduledPost } from '../types'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
+import { ideaPickerLabels } from '../lib/ideaTitles'
+import { reminderTimeLabel } from '../lib/reminders'
 import './PlanDateModal.css'
 
 export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
@@ -11,6 +13,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
   onScheduleIdea: (post: ScheduledPost) => void
 }) {
   const availableIdeas = ideas.filter((idea) => idea.status !== 'posted')
+  const pickerLabels = ideaPickerLabels(availableIdeas.map(idea => idea.title))
   const [mode, setMode] = useState<'pick' | 'new'>(availableIdeas.length ? 'pick' : 'new')
   const [ideaId, setIdeaId] = useState(availableIdeas[0]?.id ?? '')
   const [title, setTitle] = useState('')
@@ -41,7 +44,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
         {mode === 'pick' ? (
           <label className="loam-plan-field">Idea
             <select value={ideaId} onChange={(event) => { setIdeaId(event.target.value); setTime(undefined) }}>
-              {availableIdeas.map((idea) => <option key={idea.id} value={idea.id}>{idea.title || 'Untitled idea'}</option>)}
+              {availableIdeas.map((idea, index) => <option key={idea.id} value={idea.id}>{pickerLabels[index]}</option>)}
             </select>
           </label>
         ) : <>
@@ -57,7 +60,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
             <input type="time" value={scheduledTime}
               onChange={(event) => setTime(event.target.value)} />
           </label>
-          <p className="loam-plan-reminder">Reminders the day before and at {scheduledTime || '9:00 AM'}.</p>
+          <p className="loam-plan-reminder">Reminders the day before and at {reminderTimeLabel(scheduledTime)}.</p>
         </div>
         <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule post</button>
       </form>

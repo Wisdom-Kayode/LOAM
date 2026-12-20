@@ -21,7 +21,11 @@ export async function disconnectPush() {
   await supabase?.functions.invoke('post-reminders',{body:{remove:sub.endpoint}}).catch(()=>{})
 }
 
-export function ReminderControls({signedIn}:{signedIn:boolean}) {
+export function ReminderControls({signedIn, manage = false, onEnabled}:{
+  signedIn:boolean
+  manage?:boolean
+  onEnabled?:()=>void
+}) {
   const [state,setState] = useState<'off'|'busy'|'on'|'error'|'denied'>('off')
   const iosBrowser = isAppleMobile() && !isInstalledApp()
   useEffect(()=>{
@@ -29,12 +33,13 @@ export function ReminderControls({signedIn}:{signedIn:boolean}) {
     let live=true
     subscription().then(async sub=>{
       if (!live || !sub) return
+      if (manage) { setState('on'); return }
       setState('busy')
       await register(sub)
-      if(live) setState('on')
+      if(live) { setState('on'); onEnabled?.() }
     }).catch(()=>{if(live)setState('error')})
     return ()=>{live=false}
-  },[signedIn])
+  },[signedIn,manage,onEnabled])
   async function toggle() {
     setState('busy')
     try {
@@ -47,12 +52,14 @@ export function ReminderControls({signedIn}:{signedIn:boolean}) {
         await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
       await register(sub)
       setState('on')
+      onEnabled?.()
     } catch { setState('error') }
   }
   if (!signedIn) return <p>Sign in to receive notifications when LOAM is closed.</p>
   if (iosBrowser) return <p>On iPhone, add LOAM to your Home Screen, open it there and tap the bell to enable notifications.</p>
   if (!supported() || !import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY) return <p>Device notifications are unavailable. Your reminders are listed in LOAM.</p>
   if (Notification.permission==='denied' || state==='denied') return <p>Allow notifications for LOAM in your device or browser settings, then reopen the bell.</p>
+  if (state==='on' && !manage) return onEnabled ? null : <p>Notifications are on for this device.</p>
   return <section className="grid gap-2 my-3">
     <p>Get an alert the day before and when a synced post is due. Posts without a time use 9:00 AM.</p>
     <button className="loam-primary-button" disabled={state==='busy'} onClick={toggle}>

@@ -36,11 +36,17 @@
 .loam-editor-save { min-height: 40px; padding-inline: 16px; }
 .loam-editor-body { display: grid; gap: 12px; padding: 14px 16px 16px; min-width: 0; }
 .loam-editor-body > *, .loam-editor-body label { min-width: 0; }
-.loam-editor-title {
+.loam-editor-title-field { display: grid; min-width: 0; }
+.loam-editor-title-field > .loam-editor-title {
+  grid-area: 1 / 1;
   padding: 8px 0; width: 100%; font-size: 1.25rem; font-weight: 750;
+  line-height: 1.35; font-family: inherit; overflow-wrap: anywhere; white-space: pre-wrap;
   background: transparent; border: 0; border-bottom: 1px solid var(--loam-line);
 }
-.loam-drawer .loam-editor-title { border-radius: 0; }
+.loam-editor-title-field > span { visibility: hidden; }
+.loam-drawer .loam-editor-title { border-radius: 0; resize: none; overflow: hidden; }
+.loam-editor-title-field > textarea { height: 100%; }
+.loam-editor-save-error { display: grid; gap: 8px; justify-items: start; }
 .loam-drawer textarea.loam-idea-notes { block-size: 6.5rem; }
 .loam-voice-tools { display: grid; gap: 6px; min-width: 0; }
 .loam-voice-tools button { min-height: 40px; }
@@ -69,7 +75,7 @@
 .loam-editor-options > summary { cursor: pointer; padding: 10px 0; font-size: .875rem; font-weight: 700; }
 .loam-editor-date-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8.75rem);
   gap: 12px;
 }
 .loam-drawer .loam-editor-date-fields input {
@@ -85,11 +91,15 @@
   min-width: 0;
   text-align: start;
 }
+.loam-editor-date-fields input[type="time"] { width: min(8.75rem, 100%); }
 @media (max-width: 350px) {
   .loam-editor-date-fields { grid-template-columns: minmax(0, 1fr); }
 }
 .loam-editor-fields, .loam-editor-fields > label { display: grid; gap: 7px; min-width: 0; }
 .loam-editor-fields > label { font-size: .875rem; font-weight: 650; }
+.loam-editor-options > .loam-develop-heading { font-size: 1rem; font-weight: 800; }
+.loam-editor-options .loam-editor-fields > label { color: var(--on-surface-variant); }
+.loam-editor-fields > label :is(input, textarea) { color: var(--fg); }
 .loam-editor-fields > label :is(input, textarea) {
   width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--loam-line);
   background: var(--surface); font-size: 1rem; font-weight: 500;

@@ -76,7 +76,7 @@ export function CalendarScreen({
                       {idea.scheduledTime && ' at ' + idea.scheduledTime}</span></span>
                   <span className={'loam-badge ' + badge.badgeClass}>{badge.label}</span>
                 </button>
-                {idea.status !== 'posted' && <button type="button" className="loam-inverse-button justify-self-start"
+                {idea.status !== 'posted' && <button type="button" className="loam-action-chip justify-self-start"
                   onClick={() => onSwipeComplete(idea.id)}>Mark as posted</button>}
               </article>
             </SwipeableCard>
