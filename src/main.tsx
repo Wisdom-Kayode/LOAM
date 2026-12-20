@@ -18,9 +18,23 @@ function analyticsUrl(url: string) {
 }
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
-    reportFailure('offline-cache', error)
-  })
+  let registering = false
+  async function prepareOffline() {
+    if (registering || !navigator.onLine) return
+    registering = true
+    try {
+      const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
+      const warm = () => registration.active?.postMessage('loam-warm')
+      if (registration.active) warm()
+      else void navigator.serviceWorker.ready.then(warm)
+    } catch (error) {
+      reportFailure('offline-cache', error)
+    } finally { registering = false }
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', () => navigator.serviceWorker.controller?.postMessage('loam-warm'))
+  window.addEventListener('online', prepareOffline)
+  void prepareOffline()
+  window.setTimeout(() => { if (!navigator.serviceWorker.controller) void prepareOffline() }, 45000)
 }
 
 // Programmatic focus in dialogs should follow the last way the user interacted.

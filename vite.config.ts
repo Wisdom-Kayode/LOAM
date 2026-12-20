@@ -17,11 +17,24 @@ export default defineConfig(({ mode }) => {
       {
         name: 'loam-offline',
         apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html) {
+            // Keep the inline splash and recovery usable while the app CSS downloads.
+            return html.replace('<script src="/boot.js" async></script>', () =>
+              '<script>' + readFileSync(new URL('./public/boot.js', import.meta.url), 'utf8') + '</script>')
+              .replace(/<link rel="stylesheet" crossorigin href="([^"]+\.css)">/g,
+                `<link rel="preload" as="style" crossorigin href="$1"><link rel="stylesheet" data-app-css media="print" crossorigin href="$1" onload="this.media='all'" onerror="this.dataset.failed='true'">`)
+          },
+        },
         generateBundle: {
           order: 'post',
           handler(_options, bundle) {
             const assets = Object.keys(bundle).filter((name) => name.startsWith('assets/')).sort()
-            const files = ['./', './index.html', './boot.js', './favicon.svg', './loam-assistant.svg', './manifest.webmanifest',
+            const html = String(bundle['index.html'].source)
+            const core = ['./index.html', ...assets.filter(name => html.includes('/'+name)).map(name => './'+name)]
+            if (!core.some(file=>file.endsWith('.js')) || !core.some(file=>file.endsWith('.css'))) throw Error('Missing offline entry assets')
+            const files = ['./index.html', './favicon.svg', './loam-assistant.svg', './manifest.webmanifest',
               './logos/loam-180.png', './logos/loam-192.png', './logos/loam-512.png',
               './logos/loam-icon-light.svg', './logos/loam-icon-dark.svg',
               './logos/loam-wordmark-light.svg', './logos/loam-wordmark-dark.svg', ...assets.map((name) => `./${name}`)]
@@ -35,7 +48,7 @@ export default defineConfig(({ mode }) => {
             this.emitFile({
               type: 'asset',
               fileName: 'sw.js',
-              source: worker.replace('/* precache */ []', JSON.stringify(files)).replace('/* version */', version.digest('hex')),
+              source: worker.replace('/* precache */ []', JSON.stringify(files)).replace('/* core */ []', JSON.stringify(core)).replace('/* version */', version.digest('hex')),
             })
           },
         },
@@ -44,7 +57,7 @@ export default defineConfig(({ mode }) => {
     server: {
       // Windows native file watches can throw EBUSY while OneDrive syncs assets.
       watch: process.platform === 'win32' && /[\\/]OneDrive(?: - [^\\/]+)?[\\/]/i.test(process.cwd())
-        ? { usePolling: true, interval: 350, ignored: ['**/test-results/**', '**/dist/**'] } : undefined,
+        ? { usePolling: true, interval: 350, ignored: ['**/test-results/**', '**/dist/**', '**/output/**'] } : undefined,
       host: 'localhost',
       port: 5173,
       strictPort: true,

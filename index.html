@@ -54,6 +54,7 @@
     <style>
       html { background: #f4f7ff; color-scheme: only light; }
       html[data-theme="dark"] { background: #111b25; color-scheme: only dark; }
+      html:has(link[data-app-css][media="print"]) #root { display:none }
       #boot-splash {
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center;
         color:#192b36; font:16px/1.5 system-ui,sans-serif; text-align:center;
@@ -71,12 +72,14 @@
         background:radial-gradient(#ffdb75aa,#ffae3955 36%,transparent 70%);
         animation:boot-glow 1.6s ease-in-out infinite alternate;
       }
-      #boot-recovery { max-width:320px; padding:24px }
-      #boot-recovery a { display:inline-block; padding:10px 24px; border-radius:28px; background:#236644; color:white }
+      #boot-recovery { box-sizing:border-box; max-width:min(340px,92vw); padding:24px; color:#142534; background:#f8fbff; border-radius:22px; font:16px/1.5 system-ui; box-shadow:0 8px 32px #13263b15 }
+      #boot-recovery h1 { font-size:20px; line-height:1.3; margin:0 }
+      #boot-recovery p { margin:12px 0 18px }
+      #boot-recovery a { text-decoration:none; display:inline-block; padding:10px 24px; border-radius:28px; background:#236644; color:white }
       /* A discrete fallback if neither script arrives, including with JS disabled. */
       #boot-splash > * { grid-area:1 / 1 }
-      #boot-splash:not([data-watchdog]) > .boot-logo { visibility:visible; animation:boot-reveal .4s ease-out both, boot-hide 0s 15s forwards }
-      #boot-splash:not([data-watchdog]) > #boot-backup { max-width:300px; visibility:hidden; animation:boot-show 0s 15s forwards !important }
+      #boot-splash:not([data-watchdog]) > .boot-logo { visibility:visible; animation:boot-reveal .4s ease-out both, boot-hide 0s 8s forwards }
+      #boot-splash:not([data-watchdog]) > #boot-backup { max-width:300px; visibility:hidden; animation:boot-show 0s 8s forwards !important }
       #boot-splash[data-watchdog] > #boot-backup { display:none }
       @keyframes boot-hide { to { visibility:hidden } }
       @keyframes boot-show { to { visibility:visible } }
@@ -85,7 +88,7 @@
       @keyframes boot-glow { from { opacity:.2 } to { opacity:1 } }
       @media (prefers-reduced-motion:reduce) {
         #boot-splash,.boot-logo,.boot-logo::after { animation:none; transition:none }
-        #boot-splash:not([data-watchdog]) > .boot-logo { animation:boot-hide 0s 15s forwards !important }
+        #boot-splash:not([data-watchdog]) > .boot-logo { animation:boot-hide 0s 8s forwards !important }
       }
       #boot-splash .boot-logo-dark { display:none }
       html[data-theme="dark"] #boot-splash .boot-logo-light { display:none }
@@ -104,8 +107,8 @@
         <img class="boot-logo-dark" src="/logos/loam-wordmark-dark.svg" alt="LOAM" width="226" height="86" />
       </div>
       <div id="boot-recovery" role="alert" hidden>
-        <h1>LOAM couldn’t start</h1>
-        <p>Check your connection and reload the app.</p>
+        <h1>LOAM is taking longer to open</h1>
+        <p>We’re still waiting for files. You can keep waiting or switch to Wi-Fi or mobile data and try again.</p>
         <a href="">Reload app</a>
       </div>
       <p id="boot-backup" role="alert">LOAM couldn’t start. Check your connection, enable JavaScript and reload this page in your browser.</p>

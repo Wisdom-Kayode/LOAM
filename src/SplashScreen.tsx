@@ -3,6 +3,11 @@
 export function finishLaunch() {
   const splash = document.getElementById('boot-splash')
   if (!splash || splash.hasAttribute('data-ready')) return
+  const pending = document.querySelector<HTMLLinkElement>('link[data-app-css][media="print"]')
+  if (pending) {
+    pending.addEventListener('load', finishLaunch, {once:true})
+    return
+  }
   splash.dataset.ready = 'true'
   splash.setAttribute('aria-hidden', 'true')
   splash.inert = true

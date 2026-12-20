@@ -11,15 +11,21 @@
     event.preventDefault()
     location.reload()
   })
-  function fail() {
+  function fail(event) {
     if (splash.hasAttribute('data-ready')) return
     splash.querySelector('.boot-logo').hidden = true
+    if (!navigator.onLine || event?.type === 'error') {
+      recovery.querySelector('h1').textContent = navigator.onLine ? 'LOAM couldn’t finish loading' : 'You’re offline'
+      recovery.querySelector('p').textContent = 'Check your Wi-Fi or mobile data, then reload LOAM to finish opening it.'
+    }
     recovery.hidden = false
   }
-  const timer = setTimeout(fail, 15000)
+  const timer = setTimeout(fail, 7000)
   const moduleError = event => {
-    if (event.target instanceof HTMLScriptElement && event.target.type === 'module') fail()
+    if (event.target instanceof HTMLScriptElement && event.target.type === 'module') fail(event)
+    if (event.target instanceof HTMLLinkElement && event.target.hasAttribute('data-app-css')) fail(event)
   }
+  if (document.querySelector('link[data-app-css][data-failed]')) fail({type:'error'})
   window.addEventListener('error', moduleError, true)
   window.addEventListener('loam-ready', () => {
     clearTimeout(timer)

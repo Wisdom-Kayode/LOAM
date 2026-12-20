@@ -2,11 +2,53 @@ const files = /* precache */ []
 const cachePrefix = 'loam-offline-' + self.registration.scope + '|'
 const cacheName = cachePrefix + '/* version */'
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => new Request(new URL(file, self.location.href), {
-    // Vite fingerprints static assets. Reuse files already downloaded for first paint.
-    cache: file.startsWith('./assets/') ? 'force-cache' : 'reload',
-  })))))
+const core = /* core */ []
+const extras = files.filter(file => !core.includes(file))
+
+async function store(cache, file) {
+  const url = new URL(file, self.location.href)
+  if (await cache.match(url, {ignoreVary:true})) return
+  for (let attempt=0; attempt<2; attempt++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20000)
+    try {
+      const response = await fetch(url, {
+        cache: !attempt && file.startsWith('./assets/') ? 'default' : 'reload',
+        signal: controller.signal,
+      })
+      if (!response.ok || (file.endsWith('.js') && !response.headers.get('content-type')?.includes('javascript'))) throw Error('Asset unavailable')
+      await cache.put(url, response)
+      return
+    } catch (error) {
+      if (attempt || self.navigator.onLine === false) throw error
+      await new Promise(resolve=>setTimeout(resolve,1000))
+    } finally { clearTimeout(timer) }
+  }
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => Promise.all(core.map(file => store(cache,file)))))
+})
+
+let warming
+async function warm() {
+  const cache = await caches.open(cacheName)
+  const queue = [...extras]
+  async function download() {
+    while (queue.length && self.navigator.onLine !== false) {
+      const file = queue.shift()
+      try { await store(cache,file) } catch { /* Retry missing files on the next launch or reconnect. */ }
+    }
+  }
+  await Promise.all([download(),download()])
+}
+self.addEventListener('message', event => {
+  if (event.data !== 'loam-warm') return
+  warming = (warming || Promise.resolve()).then(warm)
+  const current = warming
+  void current.then(clear,clear)
+  function clear() { if (warming === current) warming = undefined }
+  event.waitUntil(warming)
 })
 
 self.addEventListener('activate', (event) => {

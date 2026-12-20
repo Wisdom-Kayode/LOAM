@@ -1,3 +1,5 @@
+import { useDictation } from '../lib/useDictation'
+import { flushSync } from 'react-dom'
 import { MinutePicker } from './MinutePicker'
 import { AssistantAvatar } from './AssistantAvatar'
 import { titleFromNotes } from '../lib/ideaTitles'
@@ -109,6 +111,7 @@ export function IdeaDrawer({
   }
 
   const closeSafely = () => {
+    if (isListening) { dictation.toggle(); return }
     if (busy) { setAiError('Please wait for the attachment to finish.'); return }
     if (isRecording) { setAiError('Stop your recording before closing.'); return }
     let recovered = false
@@ -120,9 +123,22 @@ export function IdeaDrawer({
     discardDraft()
   }
 
-  // Speech-to-text state
-  const [isListening, setIsListening] = useState(false)
-  const recognitionRef = useRef<any>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  const [keyboardHint,setKeyboardHint] = useState(false)
+  function openKeyboard(){
+    // iOS requires focus within the original tap, even from the Script tab.
+    flushSync(()=>{ setDrawerTab('details'); setKeyboardHint(true) })
+    const field=notesRef.current
+    if(field){
+      field.focus()
+      field.setSelectionRange(field.value.length,field.value.length)
+    }
+  }
+  const dictation = useDictation(words => setDraft(prev => ({
+    ...prev, title: prev.title || titleFromNotes(words),
+    note: prev.note ? prev.note.trimEnd() + ' ' + words : words,
+  })))
+  const isListening = dictation.phase !== 'idle'
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false)
@@ -171,7 +187,6 @@ export function IdeaDrawer({
     mounted.current = true
     return () => {
       mounted.current = false
-      if (recognitionRef.current) recognitionRef.current.stop()
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current)
       const recorder = mediaRecorderRef.current
       if (recorder?.state === 'recording') {
@@ -182,56 +197,7 @@ export function IdeaDrawer({
     }
   }, [])
 
-  // 2.1: Live Speech to Text function
-  const toggleSpeechRecognition = () => {
-    if (isListening) {
-      if (recognitionRef.current) recognitionRef.current.stop()
-      setIsListening(false)
-      return
-    }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!SpeechRecognition) {
-      setAiError('This browser cannot transcribe speech. Record a voice note or type your idea instead.')
-      return
-    }
-
-    try {
-      const recognition = new SpeechRecognition()
-      recognition.continuous = true
-      recognition.interimResults = false
-      recognition.lang = 'en-US'
-
-      recognition.onstart = () => setIsListening(true)
-      recognition.onend = () => setIsListening(false)
-      recognition.onerror = () => {
-        setIsListening(false)
-        setAiError('Speech recognition stopped. Check microphone access or type your notes.')
-      }
-
-      recognition.onresult = (event: any) => {
-        let transcript = ''
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          transcript += event.results[i][0].transcript
-        }
-        if (transcript.trim()) {
-          setDraft((prev) => ({
-            ...prev,
-            title: prev.title || titleFromNotes(transcript),
-            note: prev.note ? `${prev.note} ${transcript}` : transcript,
-          }))
-        }
-      }
-
-      recognitionRef.current = recognition
-      recognition.start()
-    } catch {
-      setIsListening(false)
-    }
-  }
-
-  // 2.2: Voice Recording function
+  // Voice recording
   const stopRequest = useRef<() => void>(() => {})
   const startVoiceRecording = async () => {
     setBusy(true)
@@ -348,7 +314,7 @@ export function IdeaDrawer({
           <button
             type="button"
             className="loam-primary-button loam-editor-save"
-            disabled={busy || isRecording || (!firstExtra && !draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
+            disabled={busy || isRecording || isListening || (!firstExtra && !draft.title.trim() && !draft.note.trim() && !draft.audioRecording)}
             onClick={() => onSave({ ...draft, title: draft.title.trim() || titleFromNotes(draft.note) || fallbackTitle, updatedAt: new Date().toISOString() }, storageKey)}
           >
             Save
@@ -375,6 +341,9 @@ export function IdeaDrawer({
             />
           </div>
 
+          {keyboardHint && drawerTab==='details' && <p className="loam-dictation" role="status">
+            Tap the microphone on your keyboard, then speak. Your words will appear in Notes.
+          </p>}
           {drawerTab === 'details' && (
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -384,8 +353,8 @@ export function IdeaDrawer({
                   className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
                   rows={4}
                   placeholder="What’s the idea?"
-                  value={draft.note}
-                  onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                  ref={notesRef} value={draft.note}
+                  onChange={(e) => { setKeyboardHint(false); setDraft({ ...draft, note: e.target.value }) }}
                 />
               </label>
 
@@ -399,10 +368,16 @@ export function IdeaDrawer({
                   ? 'bg-red-500 text-white border-red-500 record-pulse'
                   : 'bg-light-surface-lowest dark:bg-dark-surface-container-high border-light-outline-variant/60 text-light-on-surface'
                   }`}
-                disabled={busy || isRecording} onClick={toggleSpeechRecognition}
+                disabled={busy || isRecording || dictation.phase==='finishing'}
+                onClick={()=>{
+                  if(dictation.keyboardOnly) return openKeyboard()
+                  setKeyboardHint(false)
+                  setDrawerTab('details')
+                  dictation.toggle()
+                }}
               >
                 <Icon name={isListening ? 'graphic_eq' : 'mic'} className="text-[17px]" />
-                <span>{isListening ? 'Listening...' : 'Speech to Text'}</span>
+                <span>{dictation.phase==='starting' ? 'Starting…' : dictation.phase==='finishing' ? 'Finishing…' : isListening ? 'Stop dictation' : 'Speech to Text'}</span>
               </button>
 
               {/* 2.2: Voice recorder button */}
@@ -427,6 +402,15 @@ export function IdeaDrawer({
                 </button>
               )}
             </div>
+
+            {isListening && <p className="loam-dictation" role="status">
+              {dictation.preview || (dictation.phase==='starting' ? 'Waiting for microphone access…' : dictation.phase==='finishing' ? 'Adding words to Notes…' : 'Listening… Speak now.')}
+            </p>}
+            {dictation.problem && <div className="loam-dictation" role="alert">
+              <p>{dictation.problem}</p>
+              <button type="button" className="loam-action-chip" onClick={openKeyboard}>Open Notes</button>
+              <p>Tap the microphone on your keyboard to dictate, if available.</p>
+            </div>}
 
             {/* Live Audio Recording Player if recorded */}
             {draft.audioRecording && (

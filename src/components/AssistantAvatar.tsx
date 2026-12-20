@@ -1,5 +1,5 @@
 import type { AssistantState } from '../lib/feedback'
-import robot from '../assistant.png'
+import robot from '../assistant.webp'
 import { useEffect, useState } from 'react'
 
 export function AssistantAvatar({ state }: { state: AssistantState }) {
