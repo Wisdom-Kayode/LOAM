@@ -60,15 +60,15 @@ export function CalendarScreen({
         </div>
       </section>
 
-      <section className="grid gap-3" aria-label="Scheduled posts">
-        <h2 className="text-title-md">Scheduled posts</h2>
-        {!scheduled.length && <div className="loam-tile"><p>Nothing scheduled yet. Plan your next post.</p><button type="button" className="loam-inverse-button" onClick={() => setSelectedDate(today)}>Plan a post</button></div>}
+      <section className="grid gap-3" aria-label="Scheduled releases">
+        <h2 className="text-title-md">Scheduled releases</h2>
+        {!scheduled.length && <div className="loam-tile"><p>Nothing scheduled yet. Plan your next release.</p><button type="button" className="loam-inverse-button" onClick={() => setSelectedDate(today)}>Plan a release</button></div>}
         {scheduled.map((idea) => {
           const badge = getUrgencyBadge(getEventUrgency(idea))
           const start = idea.scheduledFor ?? ''
           return (
             <SwipeableCard key={idea.id} onSwipeLeft={() => onSwipeDelete(idea.id)}
-              onSwipeRight={idea.status === 'posted' ? undefined : () => onSwipeComplete(idea.id)} leftLabel="Trash" rightLabel="Post">
+              onSwipeRight={idea.status === 'posted' ? undefined : () => onSwipeComplete(idea.id)} leftLabel="Trash" rightLabel="Publish">
               <article className="loam-tile grid gap-2">
                 <button type="button" className="loam-post-row" onClick={() => onSelectIdea(idea)}>
                   <span className="loam-post-copy"><strong>{idea.title}</strong>
@@ -77,7 +77,7 @@ export function CalendarScreen({
                   <span className={'loam-badge ' + badge.badgeClass}>{badge.label}</span>
                 </button>
                 {idea.status !== 'posted' && <button type="button" className="loam-action-chip justify-self-start"
-                  onClick={() => onSwipeComplete(idea.id)}>Mark as posted</button>}
+                  onClick={() => onSwipeComplete(idea.id)}>Mark as published</button>}
               </article>
             </SwipeableCard>
           )

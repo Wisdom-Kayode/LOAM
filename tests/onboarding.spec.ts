@@ -17,7 +17,7 @@ test('email throttling is explained inline without blaming connectivity', async 
 test('welcome leads to signup, password visibility, login, and recovery', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?entry=welcome')
-  await expect(page.getByRole('heading', { name: 'Welcome to LOAM' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Every idea needs a place to grow.' })).toBeVisible()
   await page.getByRole('button', { name: 'Get started' }).click()
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Display name', exact: true }).fill('Alex')

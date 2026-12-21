@@ -466,8 +466,8 @@ export function IdeaDrawer({
                 >
                   <option value="seed">Idea</option>
                   <option value="sprouting">Drafting</option>
-                  <option value="scripted">Scripted</option>
-                  <option value="posted">Posted</option>
+                  <option value="scripted">Draft ready</option>
+                  <option value="posted">Published</option>
                 </select>
               </label>
 
@@ -499,12 +499,17 @@ export function IdeaDrawer({
             <div className="loam-editor-fields">
             <label>Your next small step<input maxLength={200} value={draft.nextStep ?? ''} placeholder="Choose a hook or add an example"
               onChange={(event) => setDraft((current) => ({ ...current, nextStep: event.target.value }))} /></label>
-            <div className="loam-editor-suggestions">{['Choose an opening', 'Add one example', 'Record the first take'].map((step) => <button type="button" className="loam-action-chip" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
+            <div className="loam-editor-suggestions">{['Sketch the next step', 'Add a detail', 'Make a rough draft'].map((step) => <button type="button" className="loam-action-chip" key={step} onClick={() => setDraft((current) => ({ ...current, nextStep: step }))}>{step}</button>)}</div>
             <label>What surprised you about this?<textarea value={draft.angle ?? ''} maxLength={2000} onChange={(event) => setDraft((current) => ({ ...current, angle: event.target.value }))} /></label>
 
             <label>Recording transcript<textarea value={draft.transcript ?? ''} onChange={(event) => setDraft((current) => ({ ...current, transcript: event.target.value }))} /></label>
-            <fieldset className="loam-editor-checklist"><legend>Ready to film</legend>
-            {['Opening chosen', 'Example prepared', 'Shot setup ready', 'First take recorded'].map((item) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {item}</label>)}
+            <fieldset className="loam-editor-checklist"><legend>Ready to make</legend>
+            {[
+              { item: 'Opening chosen', label: 'Starting point chosen' },
+              { item: 'Example prepared', label: 'References or examples collected' },
+              { item: 'Shot setup ready', label: 'Materials or tools ready' },
+              { item: 'First take recorded', label: 'First version made' },
+            ].map(({ item, label }) => <label key={item}><input type="checkbox" checked={draft.filmingChecklist?.includes(item) ?? false} onChange={(event) => setDraft((current) => ({ ...current, filmingChecklist: event.target.checked ? [...(current.filmingChecklist ?? []), item] : current.filmingChecklist?.filter((value) => value !== item) }))} /> {label}</label>)}
             </fieldset>
             </div>
           </details>}
@@ -555,7 +560,12 @@ export function IdeaDrawer({
                 )}
                 {development === 'related' && (related.length ? (
                   <ul className="list-disc pl-5">
-                    {related.map((item) => <li key={item.id}>{item.title} ({item.status})</li>)}
+                    {related.map((item) => <li key={item.id}>{item.title} ({{
+                      seed: 'Idea',
+                      sprouting: 'Drafting',
+                      scripted: 'Draft ready',
+                      posted: 'Published',
+                    }[item.status]})</li>)}
                   </ul>
                 ) : <p>No ideas share a tag or a title keyword yet. Add tags to help LOAM find connections.</p>)}
               </div>

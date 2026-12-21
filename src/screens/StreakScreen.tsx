@@ -27,7 +27,7 @@ export function StreakScreen({ profile, ideas, onCapture, onSetGoal }: {
         <h2>{thisWeek} of {profile.weeklyGoal} published</h2>
       </div>
       <PublishingProgress count={thisWeek} goal={profile.weeklyGoal} label="Published this week" />
-      <p>{streak ? streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : hasPosts ? 'Meet your weekly goal to start a streak.' : 'Mark your first post as Posted to see your progress.'}</p>
+      <p>{streak ? streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : hasPosts ? 'Meet your weekly goal to start a streak.' : 'Mark something as published to see your progress.'}</p>
       <WeeklyGoalStepper value={profile.weeklyGoal} onChange={onSetGoal} />
     </section>
     <MonthlyRhythm comparison={monthlyRhythm(ideas, profile)} />
@@ -38,7 +38,7 @@ export function StreakScreen({ profile, ideas, onCapture, onSetGoal }: {
       </li>)}</ol>
     </section>
     <section className="loam-tile rhythm-card">
-      <h2>Upcoming posts</h2>
+      <h2>Upcoming releases</h2>
       {upcoming.length ? upcoming.map(post => <p className="loam-screen-header" key={post.id}>
         <strong>{post.title}</strong><span>{shortDate(post.scheduledFor!)} {post.scheduledTime?.slice(0,5)}</span>
       </p>) : <p className="loam-muted">Plan your next post in Calendar.</p>}

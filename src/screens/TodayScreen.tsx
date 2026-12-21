@@ -96,7 +96,7 @@ export function TodayScreen({
         <button type="button" className="loam-tile" onClick={onOpenRhythm}>
           <span><Flame size={16} aria-hidden="true" /><span className="loam-sr-only">Publishing Rhythm </span>Streak</span>
           <strong>{rhythm.streak} {rhythm.streak === 1 ? 'week' : 'weeks'}</strong>
-          <small>{rhythm.thisWeek}/{profile.weeklyGoal} posts this week</small>
+          <small>{rhythm.thisWeek}/{profile.weeklyGoal} published this week</small>
         </button>
         <button type="button" className="loam-tile" onClick={onOpenRhythm}>
           <span>Monthly performance</span>
@@ -106,12 +106,12 @@ export function TodayScreen({
       </section>}
       <section className="loam-tile loam-today-feature">
         <button type="button" className="resume-action" onClick={() => next ? onSelectIdea(next) : onCapture()}>
-          <span className="loam-focus-label">{next ? 'Continue writing' : 'Start something new'}</span>
+          <span className="loam-focus-label">{next ? 'Pick up where you left off' : 'Start something new'}</span>
           <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
           <Icon name="arrow_forward" />
         </button>
         {next?.status === 'scripted' && <div className="resume-options">
-          <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as posted</button>
+          <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>
         </div>}
         {next?.nextStep && <p className="loam-resume">Next: {next.nextStep}</p>}
       </section>
@@ -160,7 +160,7 @@ export function TodayScreen({
         <Icon name="lightbulb" className="loam-idea-overview-icon" />
         <span className="loam-idea-overview-text">
           <strong>Idea Bank</strong>
-          <span>{ideas.length} {ideas.length === 1 ? 'idea' : 'ideas'} <span aria-hidden="true">·</span> {count('scripted')} ready to film</span>
+          <span>{ideas.length} {ideas.length === 1 ? 'idea' : 'ideas'} <span aria-hidden="true">·</span> {count('scripted')} draft{count('scripted') === 1 ? '' : 's'} ready</span>
         </span>
         <Icon name="arrow_forward" />
       </button>

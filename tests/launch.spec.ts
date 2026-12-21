@@ -24,13 +24,13 @@ test('one continuous splash restores session and route on refresh only', async (
   await expect(page.getByLabel('Display name')).toHaveValue('Sam')
   await expect(page.locator('#boot-splash')).toHaveCount(0)
   await page.getByRole('button',{name:'Calendar',exact:true}).click()
-  await expect(page.getByText('Scheduled posts')).toBeVisible()
+  await expect(page.getByText('Scheduled releases')).toBeVisible()
   await expect(page.locator('#boot-splash')).toHaveCount(0)
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
   await page.reload({waitUntil:'domcontentloaded'})
   await expect(page.getByLabel('Opening Loam')).toBeVisible()
   await expect(page.locator('.boot-logo')).toHaveCSS('animation-name','none')
-  await expect(page.getByText('Scheduled posts')).toBeVisible()
+  await expect(page.getByText('Scheduled releases')).toBeVisible()
   await expect(page).toHaveURL(/#calendar$/)
 })
 
@@ -45,7 +45,7 @@ test('a hanging session gives recovery without a false storage guarantee',async(
   await expect(page.getByText(/still on this device/)).toHaveCount(0)
   await page.unrouteAll()
   await page.getByRole('button',{name:'Try again'}).click()
-  await expect(page.getByText('Welcome to LOAM')).toBeVisible()
+  await expect(page.getByText('Every idea needs a place to grow.')).toBeVisible()
 })
 
 test('failed entry bundle offers a real reload before React starts',async({page})=>{
@@ -55,7 +55,7 @@ test('failed entry bundle offers a real reload before React starts',async({page}
   await expect(page.locator('#boot-recovery')).toBeVisible({timeout:18000})
   await page.unrouteAll()
   await page.getByText('Reload app').click()
-  await expect(page.getByText('Scheduled posts')).toBeVisible()
+  await expect(page.getByText('Scheduled releases')).toBeVisible()
 })
 
 test('malformed idea storage is preserved and an independent section still works',async({page})=>{
@@ -152,7 +152,7 @@ test('Today resumes the featured idea directly',async({page})=>{
     id:'sample',title:'Garden notes',note:'Plant basil',tags:[],status:'seed',createdAt:new Date().toISOString()
   }])))
   await page.goto('/')
-  const card=page.getByRole('button',{name:/Continue writing.*Garden notes/})
+  const card=page.getByRole('button',{name:/Pick up where you left off.*Garden notes/})
   await expect(card).toBeVisible()
   await expect(page.getByText('I have five minutes')).toHaveCount(0)
   await card.click()
@@ -175,7 +175,7 @@ test('skeleton matches the requested screen and the assistant remains independen
   await local(page)
   await page.goto('/')
   for(const [moduleName,action,variant,content] of [
-    ['CalendarScreen','Calendar','calendar','Scheduled posts'],
+    ['CalendarScreen','Calendar','calendar','Scheduled releases'],
     ['SettingsScreen','Open Settings','settings','Your profile'],
     ['StreakScreen','Rhythm','rhythm','Weekly activity'],
     ['ClaudeScreen','Open AI helper','assistant','Go to sign in']

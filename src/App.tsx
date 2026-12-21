@@ -720,15 +720,15 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         onClose={() => setAccountDialog(null)} onSignOut={signOut} onSwitchAccount={() => signOut(true)} onDelete={onDeleteAccount}
         onConfirmDelete={() => setAccountDialog('delete')} />}
       {/* Main Screen Content */}
-      {offerAlerts && !selectedIdea && <Modal label="Post reminders" className="loam-modal" onClose={closeNotificationOffer}>
-        <h2>Post reminders</h2>
+      {offerAlerts && !selectedIdea && <Modal label="Publishing reminders" className="loam-modal" onClose={closeNotificationOffer}>
+        <h2>Publishing reminders</h2>
         <ReminderControls signedIn={!!email} onEnabled={closeNotificationOffer} />
         <button type="button" className="loam-action-chip" onClick={closeNotificationOffer}>Close</button>
       </Modal>}
       {remindersOpen && <Modal label="Reminders" className="loam-modal" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>
         <ReminderControls signedIn={!!email} />
-        {!reminders.length && <p>No reminders yet. Schedule a post to add one.</p>}
+        {!reminders.length && <p>No reminders yet. Schedule a release to add one.</p>}
         {reminders.filter(r => !r.advance || r.due > now).map(({item, at, advance}) => <button type="button" className="loam-tile w-full text-left" key={item.id + at}
           onClick={() => { setRemindersOpen(false); setSelectedIdea(item) }}>
           <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {reminderDateTime(at)}
@@ -881,7 +881,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                   setAssistantOpen(false)
                   setAssistantState('success')
                   openNewIdeaModal({
-                    title: 'Untitled script',
+                    title: 'Untitled draft',
                     hook,
                     script: note,
                     status: 'scripted',

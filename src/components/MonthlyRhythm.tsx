@@ -84,7 +84,7 @@ export function MonthlyRhythm({ comparison }: { comparison: Comparison }) {
       : current.score > previousAtThisPoint ? 'Ahead of last month’s pace' : 'Behind last month’s pace'}</small>
     <details>
       <summary>How the score works</summary>
-      <p>Weekly posting goals earn up to 75 points. Idea work earns up to 25 points through consistent activity across the month. Each idea can count once per day, and working on several ideas in one day counts as one active day. Opening an idea, pinning it, or changing its schedule earns no points. Goal changes apply to this score starting next week.</p>
+      <p>Weekly publishing goals earn up to 75 points. Idea work earns up to 25 points through consistent activity across the month. Each idea can count once per day, and working on several ideas in one day counts as one active day. Opening an idea, pinning it, or changing its schedule earns no points. Goal changes apply to this score starting next week.</p>
     </details>
   </section>
 }

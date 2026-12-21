@@ -1,7 +1,7 @@
 {
   "name": "LOAM \u2014 Creator Studio",
   "short_name": "LOAM",
-  "description": "Grow every content idea from raw voice spark to published post.",
+  "description": "Capture ideas, revisit them, and build on your creative work.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -175,7 +175,7 @@ test('AI failure retains input and retry does not duplicate submissions', async 
 })
 
 for (const [screen, trigger, restored] of [
-  ['Calendar', 'Calendar', 'Scheduled posts'],
+  ['Calendar', 'Calendar', 'Scheduled releases'],
   ['Settings', 'Open Settings', 'Your profile'],
   ['Streak', 'Rhythm', 'Weekly activity'],
   ['Claude', 'Open AI helper', 'Go to sign in'],
@@ -202,11 +202,11 @@ test('calendar creates and reopens a scheduled post and tracks a posted edit',as
   await click('Calendar')
   await click('Next month')
   await click('Previous month')
-  await click('Plan a post')
-  await page.getByLabel('Post title').fill('Studio schedule test')
+  await click('Plan a release')
+  await page.getByLabel('Release title').fill('Studio schedule test')
   await page.getByLabel('Hour',{exact:true}).selectOption('14')
   await page.getByLabel('Minute',{exact:true}).selectOption('30')
-  await click('Schedule post')
+  await click('Schedule release')
   await expect(page.getByText('Studio schedule test')).toBeVisible()
   await page.reload()
   await page.getByText('Studio schedule test').click()

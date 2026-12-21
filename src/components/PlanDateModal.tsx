@@ -25,7 +25,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
   const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
 
   return (
-    <Modal label="Schedule a post" className="loam-modal loam-plan-modal" onClose={onClose}>
+    <Modal label="Plan a release" className="loam-modal loam-plan-modal" onClose={onClose}>
       <form className="loam-plan-form" onSubmit={(event) => {
         event.preventDefault()
         if (mode === 'pick') {
@@ -33,14 +33,14 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
         } else if (title.trim()) onScheduleIdea({ title: title.trim(), note, time: scheduledTime })
       }}>
         <header className="loam-plan-header">
-          <div><h2>Schedule a post</h2><p className="loam-muted">{dateLabel}</p></div>
+          <div><h2>Plan a release</h2><p className="loam-muted">{dateLabel}</p></div>
           <button type="button" onClick={onClose} aria-label="Close scheduling" className="loam-icon-button">
             <Icon name="close" />
           </button>
         </header>
-        {availableIdeas.length > 0 && <div className="loam-plan-modes" aria-label="Post source">
+        {availableIdeas.length > 0 && <div className="loam-plan-modes" aria-label="Release source">
           <button type="button" aria-pressed={mode === 'pick'} onClick={() => { setMode('pick'); setTime(undefined) }}>Use an idea</button>
-          <button type="button" aria-pressed={mode === 'new'} onClick={() => { setMode('new'); setTime(undefined) }}>New post</button>
+          <button type="button" aria-pressed={mode === 'new'} onClick={() => { setMode('new'); setTime(undefined) }}>New release</button>
         </div>}
         {mode === 'pick' ? (
           <label className="loam-plan-field">Idea
@@ -49,8 +49,8 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
             </select>
           </label>
         ) : <>
-          <label className="loam-plan-field">Post title
-            <input type="text" maxLength={200} placeholder="What are you posting?" value={title} onChange={(event) => setTitle(event.target.value)} />
+          <label className="loam-plan-field">Release title
+            <input type="text" maxLength={200} placeholder="What are you sharing?" value={title} onChange={(event) => setTitle(event.target.value)} />
           </label>
           <label className="loam-plan-field">Notes or hook (optional)
             <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -62,7 +62,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
           </div>
           <p className="loam-plan-reminder">Reminders the day before and at {reminderTimeLabel(scheduledTime)}.</p>
         </div>
-        <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule post</button>
+        <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule release</button>
       </form>
     </Modal>
   )

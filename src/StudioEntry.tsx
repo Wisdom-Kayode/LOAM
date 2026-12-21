@@ -110,11 +110,10 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
       <button type="button" className="loam-icon-button" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={onToggleTheme}><Icon name={dark ? 'light_mode' : 'dark_mode'} /></button>
     </header>
     {welcome ? <section className="loam-auth-welcome">
-      <div className="loam-onboarding-dots" aria-hidden="true"><span /><span /><span /></div>
       <div className="loam-auth-hero-avatar"><AssistantAvatar state="greeting" /></div>
       <LoamLogo dark={dark} className="loam-auth-wordmark" />
-      <h1>Welcome to LOAM</h1>
-      <p>Capture ideas, turn them into scripts, and plan what to publish.</p>
+      <h1>Every idea needs a place to grow.</h1>
+      <p>Save a thought or voice note, find it again, and build on it when you’re ready.</p>
       <button type="button" className="loam-primary-button loam-auth-submit" onClick={() => navigate('create')}>Get started <Icon name="arrow_forward" /></button>
       <p className="loam-auth-switch">I already have an account. <button type="button" onClick={() => navigate('sign-in')}>Log in</button></p>
       <a className="loam-text-button" href="/about.html">Explore LOAM’s features</a>

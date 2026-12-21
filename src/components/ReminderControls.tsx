@@ -60,7 +60,7 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   if (Notification.permission==='denied' || state==='denied') return <p>Allow notifications for LOAM in your device or browser settings, then reopen the bell.</p>
   if (state==='on' && !manage) return onEnabled ? null : <p>Notifications are on for this device.</p>
   return <section className="grid gap-2 my-3">
-    <p>Get an alert the day before and when a synced post is due. Posts without a time use 09:00.</p>
+    <p>Get an alert the day before and when a synced release is due. Releases without a time use 09:00.</p>
     <button className="loam-primary-button" disabled={state==='busy'} onClick={toggle}>
       {state==='on'?'Turn off notifications on this device':state==='busy'?'Checking notifications…':'Enable notifications'}
     </button>

@@ -9,12 +9,12 @@ const methods = record && speech ? "Not in the mood to type? Record your thought
   : record ? "Type a few words or record your thoughts here."
   : speech ? "Type a few words or turn your voice into text here." : "Type a few words here. You can always come back and add more."
 const steps: [string, string, string, AssistantState][] = [
-  ['Welcome', '', "Hey! Welcome to LOAM. I'm here to make creating a little easier. Let me show you around.", 'greeting'],
+  ['Welcome', '', "Hey! Welcome to LOAM. I'm Padi. A line for a story, a melody, or a project idea can all start here.", 'greeting'],
   ['Today', '.loam-today-feature', "This is your studio. Pick up where you left off, start something new or see how your week is going.", 'idle'],
   ['Capture an idea', '[data-tour="capture"]', "Got an idea? Capture it here before it disappears. Even a few words are enough to get started.", 'thinking'],
   ['Capture methods', '[data-tour="methods"]', methods, 'listening'],
-  ['Idea Bank', '[data-tab="ideas"]', "All those ideas need somewhere to live. You'll find them here, whether they're rough thoughts or almost ready to publish.", 'success'],
-  ['Calendar', '[data-tab="calendar"]', "Ready to share something? Plan when you want to publish it here.", 'thinking'],
+  ['Idea Bank', '[data-tab="ideas"]', "Find your ideas here and keep building on them. Notes, recordings, and drafts stay with the idea.", 'success'],
+  ['Calendar', '[data-tab="calendar"]', "Plan when to share an essay, a song, or any other work.", 'thinking'],
   ['Publishing Rhythm', '[data-tour="rhythm"]', "Set a publishing goal that works for you. I'll help you keep track of your progress, without the pressure.", 'success'],
   ['AI assistant', '.loam-ai-float', "And that's me! Whenever you're stuck, need a fresh perspective or want help developing an idea, just tap here.", 'greeting'],
   ['Settings', '[aria-label="Open Settings"]', "You can make LOAM feel more like you in Settings. That's it. Let's create something!", 'success'],

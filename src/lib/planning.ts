@@ -84,7 +84,7 @@ export function getUrgencyBadge(urgency: EventUrgency) {
     case 'missed':
       return { label: 'Overdue', badgeClass: 'badge-red', edgeClass: 'edge-red', dotClass: 'event-dot-red' }
     case 'completed':
-      return { label: 'Posted', badgeClass: 'badge-green', edgeClass: 'edge-green', dotClass: 'event-dot-green' }
+      return { label: 'Published', badgeClass: 'badge-green', edgeClass: 'edge-green', dotClass: 'event-dot-green' }
     default:
       return { label: 'Planned', badgeClass: 'bg-light-surface-container-high dark:bg-dark-surface-container-high', edgeClass: 'border-l-4 border-l-light-outline', dotClass: 'bg-light-outline' }
   }

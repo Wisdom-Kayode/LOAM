@@ -41,8 +41,8 @@ test('capture keeps the core controls in view and uses an in-app discard prompt'
   await page.getByText('A capture worth keeping', { exact: true }).first().click()
   const reopened = page.getByRole('dialog', { name: 'Edit idea' })
   await reopened.getByText('Develop this idea').click()
-  await reopened.getByRole('checkbox', { name: 'Opening chosen' }).check()
-  expect(await reopened.getByRole('checkbox', { name: 'Opening chosen' }).evaluate(input => input.getBoundingClientRect().width)).toBeLessThan(24)
+  await reopened.getByRole('checkbox', { name: 'Starting point chosen' }).check()
+  expect(await reopened.getByRole('checkbox', { name: 'Starting point chosen' }).evaluate(input => input.getBoundingClientRect().width)).toBeLessThan(24)
   await reopened.getByRole('button', { name: 'Close idea' }).click()
   await confirmation.getByRole('button', { name: 'Discard changes' }).click()
   await expect(reopened).toHaveCount(0)
@@ -56,16 +56,16 @@ test('scheduler fits long idea titles and can save a timed reminder', async ({ p
   expect((await page.getByLabel('Idea title').boundingBox())!.height).toBeGreaterThan(55)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('button', { name: 'Calendar', exact: true }).click()
-  await page.getByRole('button', { name: 'Plan a post' }).click()
-  const planner = page.getByRole('dialog', { name: 'Schedule a post' })
+  await page.getByRole('button', { name: 'Plan a release' }).click()
+  const planner = page.getByRole('dialog', { name: 'Plan a release' })
   await expect(planner.locator('select:not([aria-label]) option')).toHaveText(/…$/)
   const assertFits = async () => {
-    await expect(planner.getByRole('button', { name: 'Schedule post' })).toBeInViewport()
+    await expect(planner.getByRole('button', { name: 'Schedule release' })).toBeInViewport()
     await expect.poll(() => planner.evaluate(el => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }))).toEqual({ x: 0, y: 0 })
   }
   await assertFits()
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('schedule-existing-mobile.png') })
-  await planner.getByRole('button', { name: 'New post' }).click()
+  await planner.getByRole('button', { name: 'New release' }).click()
   await assertFits()
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('schedule-new-mobile.png') })
   await planner.getByRole('button', { name: 'Use an idea' }).click()
@@ -73,7 +73,7 @@ test('scheduler fits long idea titles and can save a timed reminder', async ({ p
   await planner.getByLabel('Hour',{exact:true}).selectOption('16')
   await planner.getByLabel('Minute',{exact:true}).selectOption('45')
   await expect(planner.getByText(/Reminders the day before/)).toBeVisible()
-  await planner.getByRole('button', { name: 'Schedule post' }).click()
+  await planner.getByRole('button', { name: 'Schedule release' }).click()
   await expect(planner).toHaveCount(0)
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('loam-v1:ideas') ?? '[]'))
   expect(stored.find((idea: { title: string }) => idea.title === title)).toMatchObject({
@@ -139,7 +139,7 @@ test('Today places the Idea Bank title and counts together', async ({ page }, te
     { id: 'test-idea-c', title: 'Idea three', note: '', tags: [], status: 'seed', createdAt: '2026-12-17' },
   ])))
   await page.goto('/')
-  const card = page.getByRole('button', { name: /Idea Bank 3 ideas 0 ready to film/i })
+  const card = page.getByRole('button', { name: /Idea Bank 3 ideas 0 drafts ready/i })
   await expect(card).toBeVisible()
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('today-cards.png') })
   await card.tap()
@@ -163,7 +163,7 @@ test('Idea Bank keeps all five filters on one row and filters by stage', async (
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('idea-bank-filters.png') })
   for (const [name, title] of [
     ['Seeds', 'Fresh thought'], ['Drafting', 'Work in progress'],
-    ['Scripted', 'Ready for a take'], ['Posted', 'Already published'],
+    ['Draft ready', 'Ready for a take'], ['Published', 'Already published'],
   ]) {
     const button = filters.getByRole('button', { name: name + ' 1' })
     await button.tap()

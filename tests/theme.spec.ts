@@ -22,11 +22,11 @@ test('the wordmark and scheduler follow the studio palette in both themes', asyn
     const logoAsset = await request.get((await logo.getAttribute('src'))!)
     expect(await logoAsset.text()).toContain(ink)
 
-    await page.getByRole('button', { name: 'Plan a post' }).click()
-    const planner = page.getByRole('dialog', { name: 'Schedule a post' })
-    await planner.getByLabel('Post title').fill('Outline the next creator update')
+    await page.getByRole('button', { name: 'Plan a release' }).click()
+    const planner = page.getByRole('dialog', { name: 'Plan a release' })
+    await planner.getByLabel('Release title').fill('Outline the next creator update')
     const expectedAccent = await planner.evaluate(el => getComputedStyle(el).getPropertyValue('--studio-accent').trim())
-    await expect(planner.getByRole('button', { name: 'Schedule post' })).toHaveCSS('background-color',
+    await expect(planner.getByRole('button', { name: 'Schedule release' })).toHaveCSS('background-color',
       `rgb(${expectedAccent.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(', ')})`)
     await page.screenshot({ path: testInfo.outputPath(`loam-palette-${mode.toLowerCase()}.png`) })
     await planner.getByRole('button', { name: 'Close scheduling' }).click()

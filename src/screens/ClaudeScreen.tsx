@@ -17,8 +17,8 @@ Status
 
 const starters = [
   { label: 'Find an opening hook', message: 'Help me write an opening hook for this idea: ' },
-  { label: 'Make a shot list', message: 'Help me make a shot list for this video: ' },
-  { label: 'Outline a script', message: 'Help me outline a short video script about: ' },
+  { label: 'Plan the next step', message: 'Help me choose one practical next step for this idea: ' },
+  { label: 'Outline a draft', message: 'Help me outline a first draft in a format that suits this idea: ' },
 ]
 
 export function ClaudeScreen({
@@ -117,7 +117,7 @@ export function ClaudeScreen({
   if (!aiAvailable) return (
     <>
       <header className="loam-screen-header"><h1>{aiName}</h1></header>
-      <section className="loam-tile"><p>Get help writing opening hooks, planning shots, or outlining scripts. Sign in to start a conversation.</p><button type="button" className="loam-inverse-button" onClick={onSignIn}>Go to sign in</button></section>
+      <section className="loam-tile"><p>Get help exploring an idea, planning your next step, or outlining a draft. Sign in to start a conversation.</p><button type="button" className="loam-inverse-button" onClick={onSignIn}>Go to sign in</button></section>
     </>
   )
 
@@ -188,7 +188,7 @@ export function ClaudeScreen({
                       className="loam-inverse-button"
                       onClick={() => onMoveToScripted(msg.hook || activeSession.title, msg.text)}
                     >
-                      Open as script draft
+                      Open as idea draft
                     </button>
                   </footer>
                 </article>
@@ -228,7 +228,7 @@ export function ClaudeScreen({
           <div className="flex flex-col gap-2">
             {sessions.length ? <h2 className="loam-chat-list-title">Conversations</h2> : <section className="loam-tile loam-chat-starters">
               <h2>Develop an idea</h2>
-              <p className="loam-muted">Write an opening hook, plan what to film, or outline a short script.</p>
+              <p className="loam-muted">Explore an idea, choose a next step, or outline a first draft.</p>
               <button type="button" className="loam-primary-button" onClick={() => handleStartNewSessionWithIdea()}>Start a conversation</button>
             </section>}
             {sessions.map((session) => (
@@ -288,7 +288,7 @@ export function ClaudeScreen({
             <div className="grid grid-cols-4 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container gap-1">
               {(['seed', 'sprouting', 'scripted', 'posted'] as Status[]).map((st) => {
                 const count = ideas.filter((i) => i.status === st).length
-                const labels: Record<Status, string> = { seed: 'Seed', sprouting: 'Sprout', scripted: 'Script', posted: 'Post' }
+                const labels: Record<Status, string> = { seed: 'Idea', sprouting: 'Drafting', scripted: 'Draft ready', posted: 'Published' }
                 return (
                   <button
                     key={st}

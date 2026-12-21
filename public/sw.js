@@ -103,8 +103,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', event => {
   const message = event.data?.json() || {}
-  event.waitUntil(self.registration.showNotification(message.advance ? 'Tomorrow in LOAM' : 'Your post is due', {
-    body: String(message.body || 'Open your calendar to review your post.'),
+  event.waitUntil(self.registration.showNotification(message.advance ? 'Tomorrow in LOAM' : 'Your release is due', {
+    body: String(message.body || 'Open your calendar to review your release.'),
     icon: new URL('logos/loam-192.png', self.registration.scope).href,
     tag: message.tag,
   }))

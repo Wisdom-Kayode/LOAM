@@ -8,8 +8,8 @@ import './IdeasScreen.css'
 const stages: { id: Status; label: string }[] = [
   { id: 'seed', label: 'Seeds' },
   { id: 'sprouting', label: 'Drafting' },
-  { id: 'scripted', label: 'Scripted' },
-  { id: 'posted', label: 'Posted' },
+  { id: 'scripted', label: 'Draft ready' },
+  { id: 'posted', label: 'Published' },
 ]
 
 export function IdeasScreen({
