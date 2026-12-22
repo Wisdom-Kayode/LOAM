@@ -1,9 +1,9 @@
 import { reminderDateTime, remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
-import { ChevronLeft, ChevronRight, Flame, Mic, Pencil, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { lastWorked, recentFirst } from '../lib/ideaOrder'
+import { ChevronLeft, ChevronRight, Pause, Play, Flame, Mic, Pencil, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { recentFirst } from '../lib/ideaOrder'
 import { Icon } from '../components/Icon'
 
 import type { Idea, Profile, Status } from '../types'
@@ -46,11 +46,29 @@ export function TodayScreen({
   const [slide, setSlide] = useState(0)
   const start = useRef<{x:number, y:number} | null>(null)
   const unfinished = ideas.filter(idea => idea.status !== 'posted').sort(recentFirst)
-  const cutoff = Date.now() - 7 * 86400000
-  const slides = unfinished.filter((idea, index) => index === 0 ||
-    (profile.resurfaceSeeds && lastWorked(idea) > 0 && lastWorked(idea) <= cutoff))
+  const slides = profile.resurfaceSeeds === false ? unfinished.slice(0, 1) : unfinished
+  const [paused, setPaused] = useState(false)
   const index = slide < slides.length ? slide : 0
   const next = slides[index]
+  useEffect(() => {
+    if (paused || slides.length < 2) return
+    let timer: number
+    function restart() {
+      window.clearTimeout(timer)
+      if (document.hidden) return
+      timer = window.setTimeout(() => {
+        if (start.current || document.querySelector('[role="dialog"],dialog[open],.loam-today-feature :focus-visible')) restart()
+        else setSlide((index + 1) % slides.length)
+      }, 60000)
+    }
+    restart()
+    document.addEventListener('visibilitychange', restart)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', restart)
+    }
+  }, [index, next?.id, paused, slides.length])
+
   function move(direction: number) {
     if (slides.length > 1) setSlide((index + direction + slides.length) % slides.length)
   }
@@ -103,6 +121,11 @@ export function TodayScreen({
         </button>
       </section>}
       <section className="loam-tile loam-today-feature" aria-label="Ideas to continue"
+        onClick={event => {
+          if ((event.target as Element).closest('button:not(.resume-action)')) return
+          if (next) onSelectIdea(next)
+          else onCapture()
+        }}
         onTouchStart={event => {
           const touch = event.touches[0]
           start.current = event.touches.length === 1 ? {x: touch.clientX, y: touch.clientY} : null
@@ -116,16 +139,18 @@ export function TodayScreen({
           start.current = null
           if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1)
         }}>
-        <button type="button" className="resume-action" onClick={() => next ? onSelectIdea(next) : onCapture()}>
+        <button type="button" className="resume-action">
           <span className="loam-focus-label">{index ? 'Revisit an idea' : next ? 'Pick up where you left off' : 'Start something new'}</span>
           <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
-          <Icon name="arrow_forward" />
         </button>
         {next?.status === 'scripted' && <div className="resume-options">
           <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>
         </div>}
         {next?.nextStep && <p className="loam-resume">Next: {next.nextStep}</p>}
         {slides.length > 1 && <div className="idea-pager">
+          <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={() => setPaused(!paused)}>
+            {paused ? <Play size={15}/> : <Pause size={15}/>}
+          </button>
           <button type="button" aria-label="Previous idea" onClick={() => move(-1)}><ChevronLeft size={18}/></button>
           <span aria-live="polite">{index + 1} of {slides.length}</span>
           <button type="button" aria-label="Next idea" onClick={() => move(1)}><ChevronRight size={18}/></button>

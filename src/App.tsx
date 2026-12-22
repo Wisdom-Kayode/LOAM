@@ -679,7 +679,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading" role="status"><span aria-hidden="true" className="loam-skeleton loam-skeleton-text" /><p>Opening your workspace…</p></main>
 
   return (
-    <div className="loam-studio">
+    <div className="loam-studio" data-update-safe={!selectedIdea && (!sync.enabled || sync.state === 'synced')}>
       {/* Toast Notification */}
       {toastMessage && (
         <div key={toastMessage} role="status" className="loam-toast">

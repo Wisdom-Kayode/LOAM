@@ -28,7 +28,7 @@ async function store(cache, file) {
 }
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => Promise.all(core.map(file => store(cache,file)))))
+  event.waitUntil(caches.open(cacheName).then(cache => Promise.all(core.map(file => store(cache,file)))).then(() => self.skipWaiting()))
 })
 
 let warming
@@ -54,7 +54,8 @@ self.addEventListener('message', event => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((key) => key.startsWith(cachePrefix) && key !== cacheName)
+    // Keep one previous build for tabs still editing with older lazy chunks.
+    keys.filter((key) => key.startsWith(cachePrefix) && key !== cacheName).slice(0,-1)
       .map((key) => caches.delete(key)),
   )).then(() => self.clients.claim()))
 })
@@ -97,7 +98,16 @@ self.addEventListener('fetch', (event) => {
     }
     // Only the build's public static files are stored here. Module requests can
     // carry a different Origin header from precache fetches on Vary: Origin hosts.
-    return (await cache.match(request, { ignoreVary: true })) || fetch(request)
+    const hit = await cache.match(request, { ignoreVary: true })
+    if (hit) return hit
+    if (request.url.startsWith(new URL('assets/', self.registration.scope).href)) {
+      const previous = (await caches.keys()).filter(key => key.startsWith(cachePrefix) && key !== cacheName).pop()
+      if (previous) {
+        const asset = await (await caches.open(previous)).match(request, {ignoreVary:true})
+        if (asset) return asset
+      }
+    }
+    return fetch(request)
   }))
 })
 

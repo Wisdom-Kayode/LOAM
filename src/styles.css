@@ -1055,7 +1055,7 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .loam-navigation { --spacing:0px; gap:var(--spacing); isolation:isolate; left:calc(50% - 34px); touch-action:manipulation }
 .loam-navigation button { border-radius:0; touch-action:manipulation }
 .loam-navigation button > *, .loam-navigation::before { pointer-events:none }
-.loam-today-feature { touch-action:pan-y pinch-zoom }
+.loam-today-feature { cursor:pointer; touch-action:pan-y pinch-zoom }
 .idea-pager { display:flex; align-items:center; gap:10px; justify-self:end; font-size:.8rem; font-weight:600 }
 .idea-pager button { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--studio-dialog-surface); color:var(--studio-ink) }
 .loam-navigation button[aria-current="page"] { background:transparent; color:#17642b }
@@ -1154,9 +1154,8 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-avatar-svg[data-expression=offline] { opacity:.65; filter:grayscale(.8) }
 .loam-studio,.loam-auth-page { font-family:Inter,"Segoe UI",system-ui,sans-serif }
 .loam-studio .loam-today-feature { min-height:0; gap:6px; padding:16px; border-radius:21px }
-.resume-action { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; text-align:left; align-items:center; overflow-wrap:anywhere }
+.resume-action { display:grid; grid-template-columns:minmax(0,1fr); gap:4px 12px; text-align:left; align-items:center; overflow-wrap:anywhere }
 .resume-action .loam-focus-label { font-weight:700; font-size:1.12rem; opacity:1; margin:0 }
-.resume-action .loam-icon { grid-area:1 / 2 / 3; width:36px; height:36px; border-radius:50%; padding:7px; background:#ffffffad; color:#142134 }
 .resume-options { display:flex; gap:12px; flex-wrap:wrap }
 .loam-action-chip {
   display: inline-flex; align-items: center; justify-content: center; min-height: 36px;
