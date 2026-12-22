@@ -2,8 +2,8 @@ import { reminderDateTime, remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
 import { Pause, Play, Flame, Mic, Pencil, Upload } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { recentFirst } from '../lib/ideaOrder'
+import { useRef, useState } from 'react'
+import type { useTodayRotation } from '../lib/useTodayRotation'
 import { Icon } from '../components/Icon'
 
 import type { Idea, Profile, Status } from '../types'
@@ -14,12 +14,19 @@ import { getEventUrgency, getUrgencyBadge, publishingRhythm } from '../lib/plann
 
 
 
+const actions = {
+  seed: { label: 'Start drafting', status: 'sprouting' },
+  sprouting: { label: 'Mark draft ready', status: 'scripted' },
+  scripted: { label: 'Mark as published', status: 'posted' },
+} as const
+
 export function TodayScreen({
 
-  profile, ideas, onCapture, onImport, onSelectIdea, onOpenRhythm, onOpenIdeas, onToggleIdeaStatus,
+  rotation, profile, ideas, onCapture, onImport, onSelectIdea, onOpenRhythm, onOpenIdeas, onToggleIdeaStatus,
 
 }: {
 
+  rotation: ReturnType<typeof useTodayRotation>
   profile: Profile
 
   ideas: Idea[]
@@ -43,42 +50,11 @@ export function TodayScreen({
 
   const filePicker = useRef<HTMLInputElement>(null)
   const [fileError, setFileError] = useState('')
-  const [slide, setSlide] = useState(0)
+  const { slides, index, setSlide, paused, togglePause } = rotation
   const start = useRef<{x:number, y:number} | null>(null)
-  const unfinished = ideas.filter(idea => idea.status !== 'posted').sort(recentFirst)
-  const slides = profile.resurfaceSeeds === false ? unfinished.slice(0, 1) : unfinished
-  const [paused, setPaused] = useState(false)
-  const index = slide < slides.length ? slide : 0
   const next = slides[index]
+  const action = next && next.status !== 'posted' ? actions[next.status] : undefined
   const firstDot = Math.max(0, Math.min(index - 2, slides.length - 5))
-  useEffect(() => {
-    if (paused || slides.length < 2) return
-    let timer: number
-    const due = Date.now() + 60000
-    function advance() {
-      window.clearTimeout(timer)
-      if (document.hidden) return
-      const remaining = due - Date.now()
-      if (remaining > 0) {
-        timer = window.setTimeout(advance, remaining)
-        return
-      }
-      const blocked = document.querySelector('dialog[open], [role="dialog"]:not([aria-hidden="true"])')
-      if (start.current || blocked?.getClientRects().length ||
-          document.querySelector('.loam-today-feature .resume-action:focus-visible')) {
-        timer = window.setTimeout(advance, 1000)
-        return
-      }
-      setSlide((index + 1) % slides.length)
-    }
-    advance()
-    document.addEventListener('visibilitychange', advance)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', advance)
-    }
-  }, [index, next?.id, paused, slides.length])
-
   function move(direction: number) {
     if (slides.length > 1) setSlide((index + direction + slides.length) % slides.length)
   }
@@ -159,15 +135,15 @@ export function TodayScreen({
           <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
         </button>
         {next?.nextStep && <p className="loam-resume line-clamp-2">Next: {next.nextStep}</p>}
-        {(slides.length > 1 || next?.status === 'scripted') && <div className="resume-options">
-          {next?.status === 'scripted' && <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>}
+        {action && <div className="resume-options">
+          <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, action.status)}>{action.label}</button>
           {slides.length > 1 && <div className="idea-pager">
             {slides.slice(firstDot, firstDot + 5).map((item, offset) => (
               <button type="button" key={item.id} aria-label={`Show idea ${firstDot + offset + 1} of ${slides.length}`}
                 aria-current={item.id === next.id ? 'true' : undefined} onClick={() => setSlide(firstDot + offset)} />
             ))}
             <span className="loam-sr-only">{index + 1} of {slides.length}</span>
-            <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={() => setPaused(!paused)}>
+            <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={togglePause}>
               {paused ? <Play size={15}/> : <Pause size={15}/>}
             </button>
           </div>}

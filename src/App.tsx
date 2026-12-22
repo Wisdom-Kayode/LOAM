@@ -40,6 +40,7 @@ const ClaudeScreen = retryableLazy(async () => ({ default: (await loadScreen(() 
 import { IdeasScreen } from './screens/IdeasScreen'
 const SettingsScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/SettingsScreen'))).SettingsScreen }))
 const StreakScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/StreakScreen'))).StreakScreen }))
+import { useTodayRotation } from './lib/useTodayRotation'
 import { TodayScreen } from './screens/TodayScreen'
 const TrashScreen = retryableLazy(async () => ({ default: (await loadScreen(() => import('./screens/TrashScreen'))).TrashScreen }))
 
@@ -423,6 +424,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       })
   }, [ideas])
 
+  const rotation = useTodayRotation(activeIdeas, profile.resurfaceSeeds !== false)
   const [remindersOpen, setRemindersOpen] = useState(false)
   const now = useReminderClock()
   const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
@@ -785,6 +787,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           <>
             {activeTab === 'today' && (
               <TodayScreen
+                rotation={rotation}
                 profile={profile}
                 ideas={activeIdeas}
                 onCapture={voice => openNewIdeaModal(undefined, voice)}
@@ -793,7 +796,11 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                 onOpenRhythm={() => setActiveTab('streak')}
                 onOpenIdeas={() => setActiveTab('ideas')}
                 onToggleIdeaStatus={(id, nextStatus) => {
-                  setIdeas((all) => all.map((i) => (i.id === id ? { ...i, status: nextStatus, postedAt: i.postedAt ?? (nextStatus === 'posted' ? localDate() : undefined) } : i)))
+                  const updatedAt = new Date().toISOString()
+                  setIdeas(all => all.map(i => i.id === id ? recordIdeaWork({
+                    ...i, status: nextStatus, updatedAt,
+                    postedAt: i.postedAt ?? (nextStatus === 'posted' ? localDate() : undefined),
+                  }, i) : i))
                 }}
               />
             )}

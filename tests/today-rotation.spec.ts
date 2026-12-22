@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('Today rotates unfinished ideas and opens from the card padding', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('loam-v1:local-open', 'true')
     const ideas = ['Earlier', 'Released', 'Latest'].map((title, i) => ({
@@ -11,6 +11,9 @@ test('Today rotates unfinished ideas and opens from the card padding', async ({ 
   })
   await page.clock.install()
   await page.goto('/')
+})
+
+test('Today rotates unfinished ideas and opens from the card padding', async ({ page }) => {
   const card = page.getByRole('region', { name: 'Ideas to continue' })
   await expect(card).toContainText('Latest')
   await expect(card.locator('.loam-icon')).toHaveCount(0)
@@ -26,4 +29,28 @@ test('Today rotates unfinished ideas and opens from the card padding', async ({ 
   await expect(card).toContainText('Earlier')
   await card.click({ position: { x: 10, y: 12 } })
   await expect(page.getByRole('heading', { name: 'Edit idea' })).toBeVisible()
+})
+
+test('the timer keeps its place across tabs and stage actions advance only the current idea', async ({ page }) => {
+  const card = page.getByRole('region', { name: 'Ideas to continue' })
+  const tab = (name: string) => page.getByRole('button', { name, exact: true }).last().click()
+  await expect(card).toContainText('Latest')
+  await page.clock.fastForward(35000)
+  await tab('Idea bank')
+  await expect(card).toHaveCount(0)
+  await page.clock.fastForward(30000)
+  await tab('Today')
+  await expect(card).toContainText('Earlier')
+  await tab('Calendar')
+  await tab('Today')
+  await expect(card).toContainText('Earlier')
+  await card.getByText('Start drafting').click()
+  await expect(card).toContainText('Earlier')
+  await card.getByText('Mark draft ready').click()
+  await card.getByText('Mark as published').click()
+  await expect(card).toContainText('Latest')
+  await expect(card).toContainText('Start drafting')
+  await expect(card.getByLabel('Pause rotation')).toHaveCount(0)
+  await tab('Idea bank')
+  await expect(page.getByRole('button', { name: /Published\s*2/ })).toBeVisible()
 })
