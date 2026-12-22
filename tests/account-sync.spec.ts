@@ -14,14 +14,16 @@ async function setDisconnected(page:Page, offline:boolean){
 
 function accountStore(){
   const rows=new Map<string,Row>()
-  async function connect(page:Page,id:string){
+  async function connect(page:Page,id:string,relay=false){
     await page.route('**/src/lib/supabase.ts*', async route=>{
       const source=await (await route.fetch({maxRetries:2})).text()
       const dep=source.match(/from "([^"]*supabase_supabase-js[^"]*)"/)?.[1]
       if(!dep)throw Error('Missing Supabase dependency')
       await route.fulfill({contentType:'application/javascript',body:`
         import {createClient} from "${dep}"
-        const client=createClient('https://fixture.supabase.co','test',{auth:{persistSession:false}})
+        import {workspaceFetch} from '/src/lib/workspaceFetch.ts'
+        const client=createClient('https://fixture.supabase.co','test',{auth:{persistSession:false},
+          ...(${relay} ? {global:{fetch:workspaceFetch('https://fixture.supabase.co')}} : {})})
         const user={id:'${id}',email:'fixture@example.invalid',user_metadata:{full_name:'Account Tester'}}
         export const supabase={from:client.from.bind(client),auth:{
           getSession:async()=>({data:{session:{user}}}),
@@ -57,6 +59,44 @@ async function create(page:Page,title:string){
   await click(page,'Save')
   await expect(page.getByText(title,{exact:true}).first()).toBeVisible()
 }
+
+for (const failure of ['disconnected','stalled']) test('mobile catches up through LOAM with direct route '+failure+' and a stale offline signal',async({page})=>{
+  const {connect,rows}=accountStore()
+  await connect(page,'phone',true)
+  await page.goto('/#ideas')
+  await synced(page)
+  const row=rows.get('phone')!
+  let writes=0
+  await page.route('**/api/workspace**',async route=>{
+    const req=route.request()
+    const params=new URL(req.url()).searchParams
+    expect(params.get('owner_id')).toBe('eq.phone')
+    expect(req.headers().authorization).toBe('Bearer test')
+    expect(req.headers().cookie).toBeUndefined()
+    if(req.method()==='PATCH'){
+      expect(params.get('revision')).toBe('eq.'+row.revision)
+      Object.assign(row,req.postDataJSON())
+      writes++
+    }
+    return route.fulfill({json:[params.get('select')==='revision'?{revision:row.revision}:row]})
+  })
+  if(failure==='disconnected') disconnected.add(page)
+  else await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,14000))
+    await route.abort().catch(()=>{})
+  })
+  row.payload.ideas.push({id:'new-cloud',status:'seed',title:'From laptop',tags:[],note:'',createdAt:'2026-12-22'})
+  row.revision++
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'onLine',{value:false})
+    window.dispatchEvent(new Event('offline'))
+  })
+  await expect(page.getByText('From laptop',{exact:true})).toBeVisible({timeout:15000})
+  await synced(page)
+  await create(page,'From phone')
+  await expect.poll(()=>row.payload.ideas.length).toBe(2)
+  expect(writes).toBeGreaterThan(0)
+})
 
 test('WebKit restores a six-idea workspace with recordings and Unicode after a failed download', async ({baseURL}) => {
   test.setTimeout(60000)
@@ -121,7 +161,7 @@ test('two devices restore account data, protect offline edits and isolate owners
     await setDisconnected(second,true)
     await click(second,'Idea bank')
     await create(second,'Offline addition')
-    await expect(second.getByText('Offline. Sync will retry when connected.')).toBeVisible()
+    await expect(second.getByText('Waiting to sync. LOAM will retry automatically.')).toBeVisible()
     await setDisconnected(second,false)
     await expect.poll(()=>rows.get('owner')?.payload.ideas.length,{timeout:15000}).toBe(2)
     await click(page,'Close')
@@ -333,7 +373,7 @@ test('calendar catches up on resume and stale offline signals cannot block accou
     await android.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}))
     await setDisconnected(android,true)
     await android.evaluate(()=>window.dispatchEvent(new Event('offline')))
-    await expect(android.getByText('Offline. Sync will retry when connected.')).toHaveCount(1)
+    await expect(android.getByText('Waiting to sync. LOAM will retry automatically.')).toHaveCount(1)
     await page.locator('button[aria-current=date]').click()
     await click(page,'New release')
     await page.getByLabel('Release title').fill('Background catch-up')

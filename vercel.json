@@ -4,10 +4,12 @@
   "buildCommand": "bash scripts/build-flutter-preview.sh",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/workspace", "destination": "https://cusstwxaugsfixmrwcve.supabase.co/rest/v1/loam_workspaces" },
     { "source": "/privacy", "destination": "/index.html" },
     { "source": "/terms", "destination": "/index.html" }
   ],
   "headers": [
+    { "source": "/api/workspace", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }

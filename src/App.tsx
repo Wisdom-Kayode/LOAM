@@ -741,8 +741,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         {!online && !offlineAccount && !sync.enabled && <p className="loam-connection-banner" role="status">You are offline. You can keep editing local drafts. AI needs an internet connection.</p>}
         <div className="loam-screen-header"><button type="button" className="loam-logo-menu" aria-label="Open navigation" aria-expanded={menuOpen} onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setMenuOpen(true) }}><Icon name="menu" /></button><LoamLogo dark={resolvedDark} className="loam-header-wordmark" /><button type="button" className="loam-icon-button reminder-bell" aria-label={due ? "Reminders due" : "Reminders"} onClick={() => setRemindersOpen(true)}><Bell size={21}/>{due && <i />}</button></div>
         {sync.enabled && <section className="account-sync" aria-label="Account sync">
-          <span role="status" className={sync.state==='offline' || sync.state==='failed' ? '' : 'loam-sr-only'}>
-            {sync.state==='synced' ? 'Synced to account' : sync.state==='failed' ? 'Waiting to sync. LOAM will retry automatically.' : sync.state==='offline' ? 'Offline. Sync will retry when connected.' : 'Syncing…'}
+          <span role="status" className={sync.state==='storage' || sync.state==='failed' ? '' : 'loam-sr-only'}>
+            {sync.state==='synced' ? 'Synced to account' : sync.state==='failed' ? 'Waiting to sync. LOAM will retry automatically.' : sync.state==='storage' ? 'Cannot access device storage. Check available space and site permissions.' : 'Syncing…'}
           </span>
           {showSettings && sync.state==='synced' && !copied && (newIdeas.length>0 || newChats.length>0) && <button type="button" onClick={()=>setConfirmImport(true)}>Copy local work into my account</button>}
         </section>}

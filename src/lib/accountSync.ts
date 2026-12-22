@@ -12,7 +12,7 @@ type Snapshot = {
   tour?: string
 }
 type Row = { revision: number; payload: Snapshot }
-type State = 'loading'|'checking'|'synced'|'offline'|'failed'
+type State = 'loading'|'checking'|'synced'|'storage'|'failed'
 const draftKey = (key:string) => key === 'ai-composer' || /^editing-draft(:[^:]+)?$/.test(key)
 
 function validate(data:Snapshot) {
@@ -183,7 +183,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
     catch {return false}
   })
   const owner=prefix.slice('loam-account:'.length)
-  const [state,setState]=useState<State>(enabled?'loading':'offline')
+  const [state,setState]=useState<State>(enabled?'loading':'checking')
   const [ready,setReady]=useState(()=>{
     if (!enabled) return true
     try {
@@ -317,11 +317,14 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
         failures=0
         setState('synced')
         return true
-      }catch{
+      }catch(error){
         if(controller.signal.aborted && recheck) return false
         if(!stopped){
-          setState(navigator.onLine?'failed':'offline')
-          if(!failures && !current.current.blocked && navigator.serviceWorker?.controller) {
+          const storageFailure = current.current.blocked || error instanceof SyntaxError ||
+            (error instanceof DOMException && ['QuotaExceededError','SecurityError'].includes(error.name)) ||
+            (error instanceof Error && error.message === 'Storage verification failed')
+          setState(storageFailure ? 'storage' : 'failed')
+          if(!failures && !storageFailure && navigator.serviceWorker?.controller) {
             void navigator.serviceWorker.ready.then(registration=>{
               const manager=(registration as ServiceWorkerRegistration & {sync?:{register:(tag:string)=>Promise<void>}}).sync
               return manager?.register('loam-account-reconnect')

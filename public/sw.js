@@ -62,6 +62,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
+  if (new URL(request.url).pathname.startsWith('/api/')) return
   if (new URL(request.url).pathname.startsWith('/_vercel/')) return
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   if (optionalSpeech.some(file => new URL(file,self.registration.scope).href === request.url)) {
