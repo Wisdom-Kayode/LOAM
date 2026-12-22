@@ -1,15 +1,16 @@
 import { reminderDateTime, remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
-import { Flame, Mic, Pencil, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Flame, Mic, Pencil, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { lastWorked, recentFirst } from '../lib/ideaOrder'
 import { Icon } from '../components/Icon'
 
 import type { Idea, Profile, Status } from '../types'
 
 
 
-import { getEventUrgency, getUrgencyBadge, localDate, publishingRhythm } from '../lib/planning'
+import { getEventUrgency, getUrgencyBadge, publishingRhythm } from '../lib/planning'
 
 
 
@@ -42,14 +43,17 @@ export function TodayScreen({
 
   const filePicker = useRef<HTMLInputElement>(null)
   const [fileError, setFileError] = useState('')
-  const today = localDate()
-
-  const next = ideas.find((idea) => idea.status !== 'posted' && Boolean(idea.nextStep))
-    ?? ideas.find((idea) => idea.scheduledFor === today && idea.status !== 'posted')
-
-    ?? ideas.find((idea) => idea.status === 'scripted')
-
-    ?? ideas.find((idea) => idea.status !== 'posted')
+  const [slide, setSlide] = useState(0)
+  const start = useRef<{x:number, y:number} | null>(null)
+  const unfinished = ideas.filter(idea => idea.status !== 'posted').sort(recentFirst)
+  const cutoff = Date.now() - 7 * 86400000
+  const slides = unfinished.filter((idea, index) => index === 0 ||
+    (profile.resurfaceSeeds && lastWorked(idea) > 0 && lastWorked(idea) <= cutoff))
+  const index = slide < slides.length ? slide : 0
+  const next = slides[index]
+  function move(direction: number) {
+    if (slides.length > 1) setSlide((index + direction + slides.length) % slides.length)
+  }
 
   const rhythm = publishingRhythm(ideas, profile)
 
@@ -61,12 +65,6 @@ export function TodayScreen({
     .filter(({ urgency }) => urgency === 'due' || urgency === 'approaching' || urgency === 'missed')
 
     .sort((a, b) => (a.idea.scheduledFor ?? '').localeCompare(b.idea.scheduledFor ?? ''))
-
-  const resurfaced = profile.resurfaceSeeds && ideas.find((idea) =>
-
-    idea.id !== next?.id && idea.status === 'seed' &&
-
-    (idea.isResurfaced || Date.now() - Date.parse(idea.createdAt) > 14 * 86400000))
 
   const count = (status: Status) => ideas.filter((idea) => idea.status === status).length
 
@@ -104,9 +102,22 @@ export function TodayScreen({
           <MonthlyChart comparison={comparison} compact />
         </button>
       </section>}
-      <section className="loam-tile loam-today-feature">
+      <section className="loam-tile loam-today-feature" aria-label="Ideas to continue"
+        onTouchStart={event => {
+          const touch = event.touches[0]
+          start.current = event.touches.length === 1 ? {x: touch.clientX, y: touch.clientY} : null
+        }}
+        onTouchCancel={() => { start.current = null }}
+        onTouchEnd={event => {
+          if (!start.current) return
+          const touch = event.changedTouches[0]
+          const dx = touch.clientX - start.current.x
+          const dy = touch.clientY - start.current.y
+          start.current = null
+          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1)
+        }}>
         <button type="button" className="resume-action" onClick={() => next ? onSelectIdea(next) : onCapture()}>
-          <span className="loam-focus-label">{next ? 'Pick up where you left off' : 'Start something new'}</span>
+          <span className="loam-focus-label">{index ? 'Revisit an idea' : next ? 'Pick up where you left off' : 'Start something new'}</span>
           <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
           <Icon name="arrow_forward" />
         </button>
@@ -114,6 +125,11 @@ export function TodayScreen({
           <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>
         </div>}
         {next?.nextStep && <p className="loam-resume">Next: {next.nextStep}</p>}
+        {slides.length > 1 && <div className="idea-pager">
+          <button type="button" aria-label="Previous idea" onClick={() => move(-1)}><ChevronLeft size={18}/></button>
+          <span aria-live="polite">{index + 1} of {slides.length}</span>
+          <button type="button" aria-label="Next idea" onClick={() => move(1)}><ChevronRight size={18}/></button>
+        </div>}
       </section>
       <section className="quick-actions" aria-label="Capture options">
         <button type="button" aria-label="Capture a new idea" data-tour="capture" onClick={() => onCapture()}><Pencil />New idea</button>
@@ -165,13 +181,6 @@ export function TodayScreen({
         <Icon name="arrow_forward" />
       </button>
 
-      {resurfaced && <button type="button" className="loam-tile loam-screen-header text-left" onClick={() => onSelectIdea(resurfaced)}>
-
-        <span><span className="loam-muted">Revisit an idea</span><br /><strong>{resurfaced.title}</strong></span>
-
-        <Icon name="arrow_forward" />
-
-      </button>}
 
 
 

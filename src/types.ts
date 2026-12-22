@@ -47,6 +47,7 @@ export interface Idea {
 }
 
 export interface Profile {
+  ideaOrder?: 'newest' | 'oldest'
   assistantAnimations?: boolean
   studioName?: string
   themeMode?: 'light' | 'dark' | 'system'

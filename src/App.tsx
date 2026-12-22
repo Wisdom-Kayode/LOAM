@@ -801,6 +801,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
             {activeTab === 'ideas' && (
               <IdeasScreen
                 ideas={activeIdeas}
+                order={profile.ideaOrder ?? 'newest'}
+                onOrder={ideaOrder => updatePreferences(previous => ({ ...previous, ideaOrder }))}
                 onSelectIdea={setSelectedIdea}
                 onNewSeed={() => openNewIdeaModal()}
                 onSwipeDelete={trashIdea}
@@ -900,6 +902,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           ['streak', 'Rhythm', 'rhythm'],
         ] as const).map(([tab, label, icon]) => (
           <button key={tab} data-tab={tab} type="button" aria-label={label} title={label}
+            onPointerDown={() => {
+              if (tab === 'calendar') void import('./screens/CalendarScreen').catch(() => {})
+              if (tab === 'streak') void import('./screens/StreakScreen').catch(() => {})
+            }}
             aria-current={activeTab === tab && !showSettings && !showTrash ? 'page' : undefined}
             onClick={() => {
               setActiveTab(tab)

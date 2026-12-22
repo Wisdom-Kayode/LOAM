@@ -4,6 +4,7 @@ import type { Idea, Status } from '../types'
 import { SwipeableCard } from '../components/SwipeableCard'
 import { RecordingPlayer } from '../components/RecordingPlayer'
 import './IdeasScreen.css'
+import { recentFirst } from '../lib/ideaOrder'
 
 const stages: { id: Status; label: string }[] = [
   { id: 'seed', label: 'Seeds' },
@@ -13,9 +14,12 @@ const stages: { id: Status; label: string }[] = [
 ]
 
 export function IdeasScreen({
+  order, onOrder,
   ideas, onSelectIdea, onNewSeed, onSwipeDelete, onSwipePrioritize, onOpenTrash,
 }: {
   ideas: Idea[]
+  order: 'newest' | 'oldest'
+  onOrder: (order: 'newest' | 'oldest') => void
   onSelectIdea: (idea: Idea) => void
   onNewSeed: () => void
   onSwipeDelete: (id: string) => void
@@ -26,6 +30,11 @@ export function IdeasScreen({
   const [query, setQuery] = useState('')
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const visible = ideas.filter((idea) => (stage === 'all' || idea.status === stage) && terms.every((term) => [idea.title, idea.note, idea.hook, idea.script, idea.transcript, idea.nextStep, ...Object.values(idea.attachments ?? {}).map(a => a.kind === 'note' ? a.text : a.kind === 'file' ? a.name : ''), ...idea.tags].filter(Boolean).join(' ').toLocaleLowerCase().includes(term)))
+
+  visible.sort((a, b) => {
+    const pin = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
+    return pin || (order === 'oldest' ? recentFirst(b, a) : recentFirst(a, b))
+  })
 
   return (
     <>
@@ -42,7 +51,14 @@ export function IdeasScreen({
       <label className="loam-search">Search all your ideas
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, notes, scripts, or tags" />
       </label>
-      <p className="loam-muted" role="status">{visible.length} {visible.length === 1 ? 'idea' : 'ideas'} found</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="loam-muted" role="status">{visible.length} {visible.length === 1 ? 'idea' : 'ideas'} found</p>
+        <select className="loam-action-chip" aria-label="Sort by last edit" value={order}
+          onChange={event => onOrder(event.target.value === 'oldest' ? 'oldest' : 'newest')}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
       <div className="loam-stage-filter" aria-label="Idea stage" role="group">
         <button type="button" aria-pressed={stage === 'all'} onClick={() => setStage('all')}>All ideas <span>{ideas.length}</span></button>
         {stages.map(({ id, label }) => (

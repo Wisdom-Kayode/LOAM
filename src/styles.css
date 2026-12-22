@@ -1052,7 +1052,12 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .loam-studio button:not(:disabled):active,.loam-entry button:not(:disabled):active { scale:.97 }
 .loam-studio button,.loam-entry button { transition:scale 110ms ease-out,background-color .14s,color .14s,border-color .14s,box-shadow .14s }
 .loam-logo-menu { color:var(--fg); font-size:1.1rem }
-.loam-navigation { --spacing:4px; gap:var(--spacing); isolation:isolate; left:calc(50% - 34px) }
+.loam-navigation { --spacing:0px; gap:var(--spacing); isolation:isolate; left:calc(50% - 34px); touch-action:manipulation }
+.loam-navigation button { border-radius:0; touch-action:manipulation }
+.loam-navigation button > *, .loam-navigation::before { pointer-events:none }
+.loam-today-feature { touch-action:pan-y pinch-zoom }
+.idea-pager { display:flex; align-items:center; gap:10px; justify-self:end; font-size:.8rem; font-weight:600 }
+.idea-pager button { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--studio-dialog-surface); color:var(--studio-ink) }
 .loam-navigation button[aria-current="page"] { background:transparent; color:#17642b }
 .loam-navigation::before {
   content:""; position:absolute; z-index:-1; top:5px; bottom:5px; left:9px;
