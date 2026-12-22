@@ -145,8 +145,10 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
                   redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href,
                 })
                 if (error) throw error
+                // The email link can open in a different browser from this window.
+                navigate('sign-in')
                 setMessageSuccess(true)
-                setMessage('If this email has an account, you’ll receive a password reset link.')
+                setMessage('If this email has an account, you’ll receive a password reset link. After saving your new password, log in here.')
               } else if (create) {
                 const { data, error } = await supabase.auth.signUp({ email, password, options: { captchaToken: captchaToken || undefined, data: { display_name: displayName } } })
                 if (error) throw error

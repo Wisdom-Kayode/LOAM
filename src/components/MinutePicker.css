@@ -8,5 +8,5 @@
   font-variant-numeric:tabular-nums; color:inherit; padding:0; cursor:pointer;
   width:2.75rem; min-width:44px; height:44px; border-radius:10px;
 }
-.loam-minute > select:focus-visible { outline:2px solid var(--studio-accent); }
+.loam-minute > select:focus-visible { outline:2px solid var(--on-surface-variant); }
 .loam-minute option { background:var(--surface); color:var(--fg); }

@@ -204,6 +204,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
     if(!enabled || !client) return
     setState('checking')
     let activeRead:AbortController|undefined
+    let readStartedAt=0
     let stopped=false, pending=false, running=false, external=false, recheck=false
     let timer=0, failures=0, known=0, connected=false
     const meta=prefix+':sync-v1'
@@ -223,7 +224,13 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       activeRead?.abort()
       wake()
     }
-    const resume=()=>{ if(!document.hidden) wake() }
+    const resume=()=>{
+      if(document.hidden) return
+      // A mobile browser can freeze a request during suspension without
+      // dispatching an online event when it returns.
+      if(activeRead && Date.now()-readStartedAt>=5000) activeRead.abort()
+      wake()
+    }
     const storage=(e:StorageEvent)=>{
       if(e.key?.startsWith(prefix+':')){
         external=true
@@ -237,6 +244,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       pending=false
       const controller=new AbortController()
       activeRead=controller
+      readStartedAt=Date.now()
       // Allow slow transfers without keeping the first visit behind a loader.
       const reveal=window.setTimeout(()=>{if(!stopped)setReady(true)},12000)
       const timeout=window.setTimeout(()=>controller.abort(),90000)
@@ -342,15 +350,15 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       })
     window.addEventListener('loam-workspace-change',changed)
     window.addEventListener('online',reconnect)
-    window.addEventListener('pageshow',wake)
+    window.addEventListener('pageshow',resume)
     document.addEventListener('resume',resume)
     navigator.serviceWorker?.addEventListener('message',background)
     function background(event:MessageEvent){
       if(event.data==='loam-resume-sync')wake()
     }
     window.addEventListener('offline',wake)
-    window.addEventListener('focus',wake)
-    document.addEventListener('visibilitychange',wake)
+    window.addEventListener('focus',resume)
+    document.addEventListener('visibilitychange',resume)
     window.addEventListener('storage',storage)
     let ticks=0
     const interval=setInterval(()=>{
@@ -367,13 +375,13 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       clearInterval(interval)
       window.removeEventListener('loam-workspace-change',changed)
       window.removeEventListener('online',reconnect)
-      window.removeEventListener('pageshow',wake)
+      window.removeEventListener('pageshow',resume)
       document.removeEventListener('resume',resume)
       navigator.serviceWorker?.removeEventListener('message',background)
       activeRead?.abort()
       window.removeEventListener('offline',wake)
-      window.removeEventListener('focus',wake)
-      document.removeEventListener('visibilitychange',wake)
+      window.removeEventListener('focus',resume)
+      document.removeEventListener('visibilitychange',resume)
       window.removeEventListener('storage',storage)
     }
   },[enabled,client,owner,prefix,fresh])

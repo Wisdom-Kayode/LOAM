@@ -311,5 +311,30 @@ test('calendar catches up on resume and stale offline signals cannot block accou
     await setDisconnected(android,false)
     await android.evaluate(()=>window.dispatchEvent(new Event('online')))
     await expect(android.getByText('Background catch-up',{exact:true})).toHaveCount(1,{timeout:4000})
+    // Returning from suspension must start a new read even if the old
+    // network request never completed and no online event was dispatched.
+    await android.evaluate(() => Object.defineProperty(document, 'hidden', {configurable:true,value:false}))
+    let stalled = false
+    let release!: () => void
+    const hold = new Promise<void>(resolve => { release = resolve })
+    await android.route('https://fixture.supabase.co/rest/v1/loam_workspaces**', async route => {
+      if (stalled || route.request().method() !== 'GET') return route.fallback()
+      stalled = true
+      await hold
+      await route.abort().catch(() => {})
+    })
+    try {
+      await android.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+      await expect.poll(() => stalled).toBe(true)
+      const caughtUp = android.waitForResponse(response => response.url().includes('/rest/v1/loam_workspaces') && response.ok(), {timeout:5000})
+      await android.evaluate(() => {
+        const previous = Date.now
+        Date.now = () => previous() + 6000
+        window.dispatchEvent(new Event('pageshow'))
+      })
+      await caughtUp
+    } finally {
+      release()
+    }
   }finally{await android.close()}
 })
