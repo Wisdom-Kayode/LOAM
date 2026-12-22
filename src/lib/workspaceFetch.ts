@@ -31,8 +31,11 @@ export function workspaceFetch(project: string): typeof fetch {
     if (signal?.aborted) abort()
     const combined = signal && AbortSignal.any ? AbortSignal.any([signal, controller.signal]) : controller.signal
     if (combined === controller.signal) signal?.addEventListener('abort', abort, {once:true})
-    // Bound time to headers only. Large recordings can take longer to stream.
-    const timer = read ? window.setTimeout(abort, 10000) : undefined
+    // A write waits for response headers after uploading, so give larger
+    // workspaces more time on slow connections.
+    const writeSize = typeof init?.body === 'string' ? init.body.length : 0
+    const writeTimeout = writeSize >= 256_000 ? 60_000 : 15_000
+    const timer = window.setTimeout(abort, read ? 10_000 : writeTimeout)
     try {
       const response = await fetch(input, {...init, cache:'no-store', signal:combined})
       if (response.status < 500) return response

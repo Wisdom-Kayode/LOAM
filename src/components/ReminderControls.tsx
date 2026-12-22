@@ -82,6 +82,7 @@ export function usePushRegistration(email?: string) {
   const active = useRef(false)
   const running = useRef(false)
   const lastSuccess = useRef(0)
+  const readyRegistration = useRef<ServiceWorkerRegistration | null>(null)
 
   async function run(mode: 'check' | 'enable' | 'disable') {
     if (running.current || !email || !available || iosBrowser) return
@@ -106,7 +107,10 @@ export function usePushRegistration(email?: string) {
       }
       let sub = promptWithSubscription ? null : await subscription()
       if (!sub && mode === 'enable') {
-        const registration = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
+        // A cached, active registration lets the Samsung consent prompt start
+        // directly from the tap, before another browser task can consume it.
+        const registration = readyRegistration.current?.active ? readyRegistration.current
+          : await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
         if (!active.current) return
         sub = await within(registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key}),
           promptWithSubscription
@@ -129,6 +133,12 @@ export function usePushRegistration(email?: string) {
 
   useEffect(() => {
     active.current = true
+    let current = true
+    if (email && available && isSamsungBrowser()) {
+      void navigator.serviceWorker.ready.then(registration => {
+        if (current) readyRegistration.current = registration
+      }).catch(() => {})
+    }
     function restore() {
       if (!document.hidden && Date.now() - lastSuccess.current >= 60 * 60 * 1000) void run('check')
     }
@@ -136,6 +146,7 @@ export function usePushRegistration(email?: string) {
     document.addEventListener('visibilitychange', restore)
     window.addEventListener('online', restore)
     return () => {
+      current = false
       active.current = false
       document.removeEventListener('visibilitychange', restore)
       window.removeEventListener('online', restore)

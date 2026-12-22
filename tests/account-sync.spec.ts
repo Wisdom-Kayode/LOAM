@@ -98,6 +98,50 @@ for (const failure of ['disconnected','stalled']) test('mobile catches up throug
   expect(writes).toBeGreaterThan(0)
 })
 
+test('a stalled schedule upload retries through LOAM without replaying the write blindly', async ({page})=>{
+  const {rows,connect}=accountStore()
+  await connect(page,'schedule-upload',true)
+  await page.clock.install()
+  await page.goto('/#ideas')
+  await synced(page)
+  await create(page,'Schedule upload')
+  await expect.poll(()=>rows.get('schedule-upload')?.payload.ideas.length).toBe(1)
+  await synced(page)
+  const row=rows.get('schedule-upload')!
+  let stalled=false
+  let revisionRead=false
+  let release!: ()=>void
+  const hold=new Promise<void>(resolve=>{release=resolve})
+  await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**',async route=>{
+    if(stalled || route.request().method()!=='PATCH') return route.fallback()
+    stalled=true
+    await hold
+    await route.abort().catch(()=>{})
+  })
+  await page.route('**/api/workspace**',async route=>{
+    const request=route.request()
+    const query=new URL(request.url()).searchParams
+    if(request.method()==='GET') revisionRead=query.get('select')==='revision'
+    if(request.method()==='PATCH'){
+      expect(revisionRead).toBe(true)
+      expect(query.get('revision')).toBe('eq.'+row.revision)
+      Object.assign(row,request.postDataJSON())
+    }
+    return route.fulfill({json:[query.get('select')==='revision'?{revision:row.revision}:row]})
+  })
+  try {
+    await page.getByRole('button',{name:'Schedule upload',exact:true}).click()
+    await page.getByText('Schedule',{exact:true}).click()
+    await page.locator('input[type=date]').fill('2030-01-02')
+    await page.getByLabel('Hour',{exact:true}).selectOption('22')
+    await page.getByLabel('Minute',{exact:true}).selectOption('50')
+    await click(page,'Save')
+    await expect.poll(()=>stalled).toBe(true)
+    await page.clock.fastForward(16000)
+    await expect.poll(()=>row.payload.ideas[0]?.scheduledTime,{timeout:6000}).toBe('22:50')
+  } finally { release() }
+})
+
 test('saving an imminent release gets past a stalled workspace read', async ({page})=>{
   const {rows,connect}=accountStore()
   await connect(page,'near-term')
