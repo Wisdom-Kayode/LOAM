@@ -47,6 +47,13 @@ test('enabling notifications dismisses setup and the off switch lives in Setting
   await page.getByRole('button', { name: 'Open navigation' }).click()
   await page.getByRole('button', { name: 'Open Settings' }).click()
   await expect(page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Turn off notifications on this device' })).toBeVisible()
+  await page.getByRole('button', {name:/^Reminders( due)?$/}).click()
+  const reminders = page.getByRole('dialog',{name:'Reminders',exact:true})
+  await expect(reminders.getByText('Notifications are on for this device.')).toBeVisible()
+  await expect(reminders.getByRole('button',{name:/checking notifications/i})).toHaveCount(0)
+  await reminders.getByRole('button',{name:'Close reminders'}).click()
+  await page.getByRole('button', {name:/^Reminders( due)?$/}).click()
+  await expect(reminders.getByRole('button',{name:/checking notifications/i})).toHaveCount(0)
 })
 test('date-only posts use 9 AM and clearing the schedule cancels both alerts',()=>{
   const planned=withSchedule(idea,'2030-01-01')
@@ -102,6 +109,11 @@ test('New idea schedules both alerts without a separate switch and updates while
   const dialog=page.getByRole('dialog',{name:'Reminders'})
   await expect(dialog.getByText('Launch')).toHaveCount(2)
   await expect(dialog.getByText(/10:30 \(/)).toHaveCount(2)
+  const entries = await dialog.locator('.loam-reminder-list button').all()
+  const first = (await entries[0].boundingBox())!
+  const second = (await entries[1].boundingBox())!
+  expect(second.y).toBeGreaterThan(first.y + first.height)
+  expect(await dialog.locator('.loam-reminder-list').evaluate(list => getComputedStyle(list).rowGap)).toBe('10px')
   await dialog.getByLabel('Close reminders').click()
   await page.clock.fastForward(70000)
   await expect(page.getByLabel('Reminders due')).toBeVisible()

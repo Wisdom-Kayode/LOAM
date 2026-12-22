@@ -56,19 +56,20 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   manage?:boolean
   onEnabled?:()=>void
 }) {
-  const [state,setState] = useState<'off'|'busy'|'on'|'error'|'denied'>('off')
+  const [state,setState] = useState<'verifying'|'off'|'busy'|'on'|'error'|'denied'>(() =>
+    signedIn && supported() && Notification.permission === 'granted' ? 'verifying' : 'off')
   const iosBrowser = isAppleMobile() && !isInstalledApp()
   useEffect(()=>{
-    if (!signedIn || !supported() || Notification.permission !== 'granted') return
+    if (!signedIn || iosBrowser || !supported() || Notification.permission !== 'granted') return
     let live=true
     subscription().then(async sub=>{
-      if (!live || !sub) return
-      setState('busy')
+      if (!live) return
+      if (!sub) { setState('off'); return }
       await register(sub)
       if(live) { setState('on'); onEnabled?.() }
     }).catch(()=>{if(live)setState('error')})
     return ()=>{live=false}
-  },[signedIn,manage,onEnabled])
+  },[signedIn,iosBrowser,onEnabled])
   async function toggle() {
     setState('busy')
     try {
@@ -88,6 +89,7 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   if (iosBrowser) return <p>On iPhone, add LOAM to your Home Screen, open it there and tap the bell to enable notifications.</p>
   if (!supported() || !import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY) return <p>Device notifications are unavailable. Your reminders are listed in LOAM.</p>
   if (Notification.permission==='denied' || state==='denied') return <p>Allow notifications for LOAM in your device or browser settings, then reopen the bell.</p>
+  if (state==='verifying') return null
   if (state==='on' && !manage) return onEnabled ? null : <p>Notifications are on for this device.</p>
   return <section className="grid gap-2 my-3">
     <p>Get an alert the day before and when a synced release is due. Releases without a time use 09:00.</p>

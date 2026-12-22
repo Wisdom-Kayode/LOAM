@@ -522,7 +522,9 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       localStorage.removeItem(key + ':' + updated.id)
     } catch { /* The saved idea was verified separately. */ }
     setAssistantState('success')
-    showToast('Idea saved on this device')
+    showToast(rescheduled && saved.scheduledFor && saved.status !== 'posted' && email
+      ? 'Schedule saved here. Push reminders start once it syncs.'
+      : 'Idea saved on this device')
   }
 
   const trashIdea = (id: string, draft?: Idea) => {
@@ -728,14 +730,18 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         <ReminderControls signedIn={!!email} onEnabled={closeNotificationOffer} />
         <button type="button" className="loam-action-chip" onClick={closeNotificationOffer}>Close</button>
       </Modal>}
-      {remindersOpen && <Modal label="Reminders" className="loam-modal" onClose={() => setRemindersOpen(false)}>
+      {remindersOpen && <Modal label="Reminders" className="loam-modal loam-reminder-dialog" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>
         <ReminderControls signedIn={!!email} />
+        {(offlineAccount || (sync.enabled && sync.state !== 'synced')) &&
+          <p className="loam-muted" role="status">Push reminders use the last synced schedule. LOAM will sync pending changes automatically.</p>}
         {!reminders.length && <p>No reminders yet. Schedule a release to add one.</p>}
+        <div className="loam-reminder-list">
         {reminders.filter(r => !r.advance || r.due > now).map(({item, at, advance}) => <button type="button" className="loam-tile w-full text-left" key={item.id + at}
           onClick={() => { setRemindersOpen(false); setSelectedIdea(item) }}>
           <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {reminderDateTime(at, item.scheduleZone)}{item.scheduleZone && ' (' + scheduleZoneLabel(item.scheduleZone) + ')'}
         </button>)}
+        </div>
       </Modal>}
       <main className="loam-workspace">
         {offlineAccount && <p className="loam-connection-banner" role="status">Using your account workspace on this device. Sync will resume after sign-in is restored.</p>}

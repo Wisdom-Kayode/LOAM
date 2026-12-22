@@ -1359,3 +1359,6 @@ html[data-loam-input="pointer"] :focus { outline: none; }
 }
 .loam-account-menu-list button:last-child { border-bottom: 0; }
 .loam-account-menu-list button:hover { color: var(--loam-feature); }
+.loam-reminder-dialog .loam-reminder-list { display:grid; gap:10px; margin-top:12px }
+.loam-reminder-list:empty { display:none }
+.loam-reminder-list button { min-width:0; overflow-wrap:anywhere }

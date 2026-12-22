@@ -213,7 +213,14 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       window.clearTimeout(timer)
       timer=window.setTimeout(()=>void sync(),delay)
     }
-    const changed=()=>{ pending=true; setState('checking'); schedule() }
+    const changed=()=>{
+      pending=true
+      setState('checking')
+      // A stalled read should not hold up edits, especially a release due soon.
+      // Writes clear activeRead before starting and are allowed to finish.
+      if(activeRead && Date.now()-readStartedAt>=5000) reconnect()
+      else schedule()
+    }
     const wake=()=>{
       if(running) recheck=true
       else schedule(0)

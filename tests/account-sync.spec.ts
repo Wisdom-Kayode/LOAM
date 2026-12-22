@@ -98,6 +98,39 @@ for (const failure of ['disconnected','stalled']) test('mobile catches up throug
   expect(writes).toBeGreaterThan(0)
 })
 
+test('saving an imminent release gets past a stalled workspace read', async ({page})=>{
+  const {rows,connect}=accountStore()
+  await connect(page,'near-term')
+  await page.goto('/#ideas')
+  await synced(page)
+  await create(page,'Timed release')
+  await expect.poll(()=>rows.get('near-term')?.payload.ideas.length).toBe(1)
+  await synced(page)
+  await page.getByRole('button',{name:'Timed release',exact:true}).click()
+  await page.getByText('Schedule',{exact:true}).click()
+  await page.locator('input[type=date]').fill('2030-01-02')
+  await page.getByLabel('Hour',{exact:true}).selectOption('21')
+  await page.getByLabel('Minute',{exact:true}).selectOption('11')
+  let stalled=false
+  let release!: ()=>void
+  const hold=new Promise<void>(resolve=>{release=resolve})
+  await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**',async route=>{
+    if(stalled || route.request().method()!=='GET') return route.fallback()
+    stalled=true
+    await hold
+    await route.abort().catch(()=>{})
+  })
+  try {
+    await expect.poll(()=>stalled).toBe(true)
+    await page.evaluate(()=>{
+      const now=Date.now.bind(Date)
+      Date.now=()=>now()+6000
+    })
+    await click(page,'Save')
+    await expect.poll(()=>rows.get('near-term')?.payload.ideas[0]?.scheduledTime,{timeout:6000}).toBe('21:11')
+  } finally { release() }
+})
+
 test('WebKit restores a six-idea workspace with recordings and Unicode after a failed download', async ({baseURL}) => {
   test.setTimeout(60000)
   const browser = await webkit.launch()
