@@ -1,8 +1,8 @@
 import { AccountDialog } from './components/AccountDialog'
 import { NavigationDrawer } from './components/NavigationDrawer'
 import { recordIdeaWork } from './lib/monthlyRhythm'
-import { withSchedule, reminderDateTime, remindersFor, useReminderClock } from './lib/reminders'
-import { ReminderControls, disconnectPush } from './components/ReminderControls'
+import { withSchedule, reminderDateTime, remindersFor, useReminderClock, scheduleZoneLabel } from './lib/reminders'
+import { ReminderControls, disconnectPush, useRestorePushRegistration } from './components/ReminderControls'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
@@ -429,6 +429,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const now = useReminderClock()
   const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
   const due = reminders.some(alert => alert.at <= now)
+  useRestorePushRegistration(email)
   const [offerAlerts, setOfferAlerts] = useState(false)
   const closeNotificationOffer = useCallback(() => {
     setOfferAlerts(false)
@@ -494,7 +495,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
 
   const saveIdea = (updated: Idea, draftKey: string) => {
     const previous = ideas.find((idea) => idea.id === updated.id)
-    const rescheduled = updated.scheduledFor !== previous?.scheduledFor || updated.scheduledTime !== previous?.scheduledTime
+    const rescheduled = updated.scheduledFor !== previous?.scheduledFor || updated.scheduledTime !== previous?.scheduledTime || updated.scheduleZone !== previous?.scheduleZone
     if (rescheduled) updated = withSchedule(updated, updated.scheduledFor, updated.scheduledTime)
     const saved = recordIdeaWork({ ...updated, postedAt: previous?.postedAt ?? (updated.status === 'posted' ? localDate() : undefined) }, previous)
     const next = previous ? ideas.map((idea) => idea.id === saved.id ? saved : idea) : [saved, ...ideas]
@@ -733,7 +734,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         {!reminders.length && <p>No reminders yet. Schedule a release to add one.</p>}
         {reminders.filter(r => !r.advance || r.due > now).map(({item, at, advance}) => <button type="button" className="loam-tile w-full text-left" key={item.id + at}
           onClick={() => { setRemindersOpen(false); setSelectedIdea(item) }}>
-          <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {reminderDateTime(at)}
+          <strong>{item.title}</strong><br/>{advance ? 'Day before' : 'Due'} · {reminderDateTime(at, item.scheduleZone)}{item.scheduleZone && ' (' + scheduleZoneLabel(item.scheduleZone) + ')'}
         </button>)}
       </Modal>}
       <main className="loam-workspace">

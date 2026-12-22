@@ -13,6 +13,36 @@ async function register(sub:PushSubscription) {
   }})
   if (!result?.data?.registered || result.error) throw Error('Push registration failed')
 }
+
+export function useRestorePushRegistration(email?: string) {
+  useEffect(() => {
+    if (!email || !supported() || (isAppleMobile() && !isInstalledApp())) return
+    let active = true
+    let checking = false
+    let lastSuccess = 0
+    async function restore() {
+      if (document.hidden || Notification.permission !== 'granted' || checking ||
+          Date.now() - lastSuccess < 60 * 60 * 1000) return
+      checking = true
+      try {
+        const sub = await subscription()
+        if (active && sub && Notification.permission === 'granted') {
+          await register(sub)
+          lastSuccess = Date.now()
+        }
+      } catch { /* Retry when the app returns to the foreground or reconnects. */ }
+      finally { checking = false }
+    }
+    void restore()
+    document.addEventListener('visibilitychange', restore)
+    window.addEventListener('online', restore)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', restore)
+      window.removeEventListener('online', restore)
+    }
+  }, [email])
+}
 export async function disconnectPush() {
   if (!supported()) return
   const sub = await subscription().catch(()=>null)

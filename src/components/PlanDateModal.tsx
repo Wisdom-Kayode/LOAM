@@ -4,7 +4,7 @@ import type { Idea, ScheduledPost } from '../types'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 import { ideaPickerLabels } from '../lib/ideaTitles'
-import { reminderTimeLabel } from '../lib/reminders'
+import { reminderTimeLabel, scheduleZoneLabel } from '../lib/reminders'
 import './PlanDateModal.css'
 
 export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
@@ -60,7 +60,7 @@ export function PlanDateModal({ date, ideas, onClose, onScheduleIdea }: {
           <div className="loam-plan-field">Time (optional)
             <MinutePicker value={scheduledTime} onChange={setTime} />
           </div>
-          <p className="loam-plan-reminder">Reminders the day before and at {reminderTimeLabel(scheduledTime)}.</p>
+          <p className="loam-plan-reminder">Reminders the day before and at {reminderTimeLabel(scheduledTime)} ({scheduleZoneLabel()}).</p>
         </div>
         <button className="loam-primary-button" type="submit" disabled={mode === 'pick' ? !picked : !title.trim()}>Schedule release</button>
       </form>

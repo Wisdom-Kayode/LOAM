@@ -57,6 +57,36 @@ test('date-only posts use 9 AM and clearing the schedule cancels both alerts',()
   expect(remindersFor({...planned,status:'posted'})).toHaveLength(0)
   expect(remindersFor({...planned,isDeleted:true})).toHaveLength(0)
 })
+
+test.describe('schedule opened from a device in a different time zone', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('keeps December 22 at 18:00 across Today and Reminders and can reschedule in UTC', async ({page}) => {
+    await page.addInitScript((idea) => {
+      localStorage.setItem('loam-v1:local-open', 'true')
+      localStorage.setItem('loam-v1:ideas', JSON.stringify([{
+        ...idea, scheduledFor:'2026-12-22', scheduledTime:'18:00',
+        scheduleZone:'America/Los_Angeles', scheduledAlerts:{
+          local:'2026-12-22T18:00', advance:'2026-12-22T02:00:00Z', due:'2026-12-23T02:00:00Z',
+        },
+      }]))
+    }, idea)
+    await page.clock.install({time:new Date('2026-12-22T17:30:00Z')})
+    await page.goto('/')
+    await expect(page.getByText(/Due .*22.*18:00.*Los Angeles/)).toBeVisible()
+    await page.getByRole('button',{name:'Reminders due',exact:true}).click()
+    const dialog=page.getByRole('dialog',{name:'Reminders'})
+    await expect(dialog.getByText(/Due .*22.*18:00.*Los Angeles/)).toBeVisible()
+    await dialog.getByRole('button',{name:/Launch.*Due/}).click()
+    const editor=page.getByRole('dialog',{name:'Edit idea'})
+    await editor.getByText('Schedule',{exact:true}).click()
+    await editor.getByRole('button',{name:'Use this device’s time zone'}).click()
+    await editor.getByRole('button',{name:'Save',exact:true}).click()
+    await expect(page.getByText(/Due .*22.*18:00.*UTC/)).toBeVisible()
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('loam-v1:ideas')!)[0])
+    expect(saved.scheduledAlerts.due).toBe('2026-12-22T18:00:00.000Z')
+  })
+})
 test('New idea schedules both alerts without a separate switch and updates while open',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('loam-v1:local-open','true'))
   await page.clock.install({time:new Date(2030,0,1,10,28,57)})
@@ -71,7 +101,7 @@ test('New idea schedules both alerts without a separate switch and updates while
   await page.getByRole('button',{name:'Reminders',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Reminders'})
   await expect(dialog.getByText('Launch')).toHaveCount(2)
-  await expect(dialog.getByText(/10:30$/)).toHaveCount(2)
+  await expect(dialog.getByText(/10:30 \(/)).toHaveCount(2)
   await dialog.getByLabel('Close reminders').click()
   await page.clock.fastForward(70000)
   await expect(page.getByLabel('Reminders due')).toBeVisible()

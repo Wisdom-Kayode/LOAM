@@ -2,7 +2,7 @@ import { useDictation } from '../lib/useDictation'
 import { MinutePicker } from './MinutePicker'
 import { AssistantAvatar } from './AssistantAvatar'
 import { titleFromNotes } from '../lib/ideaTitles'
-import { reminderTimeLabel } from '../lib/reminders'
+import { deviceScheduleZone, reminderTimeLabel, scheduleZoneLabel } from '../lib/reminders'
 import { writeVerified } from '../lib/recovery'
 import { assistantFeedback, type AssistantState } from '../lib/feedback'
 import { Icon } from './Icon'
@@ -481,7 +481,7 @@ export function IdeaDrawer({
                     type="date"
                     className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
                     value={draft.scheduledFor || ''}
-                    onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value })}
+                    onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value, scheduleZone: deviceScheduleZone() })}
                   />
                 </label>
 
@@ -489,11 +489,13 @@ export function IdeaDrawer({
                   <span className="font-mono text-mono-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     TIME
                   </span>
-                  <MinutePicker value={draft.scheduledTime} onChange={scheduledTime=>setDraft({...draft,scheduledTime})} />
+                  <MinutePicker value={draft.scheduledTime} onChange={scheduledTime=>setDraft({...draft,scheduledTime,scheduleZone:deviceScheduleZone()})} />
                 </div>
               </div>
 
-              <p className="loam-muted text-sm">Automatic reminders the day before and at {reminderTimeLabel(draft.scheduledTime)}.</p>
+              <p className="loam-muted text-sm">Automatic reminders the day before and at {reminderTimeLabel(draft.scheduledTime)} ({scheduleZoneLabel(draft.scheduleZone)}).</p>
+              {draft.scheduledFor && draft.scheduleZone && draft.scheduleZone !== deviceScheduleZone() &&
+                <button type="button" className="loam-action-chip" onClick={() => setDraft({...draft,scheduleZone:deviceScheduleZone()})}>Use this device’s time zone</button>}
               </details>
           {!isNew && <details className="loam-editor-options"><summary className="loam-develop-heading">Develop this idea</summary>
             <div className="loam-editor-fields">

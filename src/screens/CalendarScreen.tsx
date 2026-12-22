@@ -1,3 +1,4 @@
+import { scheduledTimeLabel } from '../lib/reminders'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Idea, ScheduledPost } from '../types'
@@ -73,7 +74,7 @@ export function CalendarScreen({
                 <button type="button" className="loam-post-row" onClick={() => onSelectIdea(idea)}>
                   <span className="loam-post-copy"><strong>{idea.title}</strong>
                     <span className="loam-muted">{new Date(start + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                      {idea.scheduledTime && ' at ' + idea.scheduledTime?.slice(0,5)}</span></span>
+                      {' at ' + scheduledTimeLabel(idea)}</span></span>
                   <span className={'loam-badge ' + badge.badgeClass}>{badge.label}</span>
                 </button>
                 {idea.status !== 'posted' && <button type="button" className="loam-action-chip justify-self-start"

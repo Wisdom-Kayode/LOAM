@@ -1,15 +1,29 @@
 import { useEffect, useState } from 'react'
 import type { Idea } from '../types'
 
-export function reminderDateTime(at:number) {
-  return new Date(at).toLocaleString(undefined, {
+export function reminderDateTime(at:number, zone?:string) {
+  const options: Intl.DateTimeFormatOptions = {
     dateStyle:'medium', timeStyle:'short', hourCycle:'h23',
-  })
+  }
+  try { return new Date(at).toLocaleString(undefined, {...options, timeZone:zone}) }
+  catch { return new Date(at).toLocaleString(undefined, options) }
+}
+
+export function deviceScheduleZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+export function scheduleZoneLabel(zone = deviceScheduleZone()) {
+  return zone === 'UTC' || zone === 'Etc/UTC' ? 'UTC' : zone.replace(/_/g, ' ')
 }
 
 export function reminderTimeLabel(time?: string) {
   const match = time?.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/)
   return match ? match[1] + ':' + match[2] : '09:00'
+}
+
+export function scheduledTimeLabel(idea: Idea) {
+  return reminderTimeLabel(idea.scheduledTime) + (idea.scheduleZone ? ' (' + scheduleZoneLabel(idea.scheduleZone) + ')' : '')
 }
 
 export function withSchedule(idea:Idea, date?:string, time?:string):Idea {
@@ -21,13 +35,13 @@ export function withSchedule(idea:Idea, date?:string, time?:string):Idea {
   const due = new Date(local)
   const advance = new Date(due)
   advance.setDate(advance.getDate()-1)
-  return {...result, scheduleZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+  return {...result, scheduleZone:deviceScheduleZone(),
     scheduledAlerts:{local, advance:advance.toISOString(), due:due.toISOString()}}
 }
 
 export function remindersFor(item:Idea) {
   if (item.isDeleted || item.status === 'posted') return []
-  const local = item.scheduledFor ? item.scheduledFor + 'T' + (item.scheduledTime || '09:00') : item.reminderAt
+  const local = item.scheduledFor ? item.scheduledFor + 'T' + reminderTimeLabel(item.scheduledTime) : item.reminderAt
   if (!local) return []
   const fixed = item.scheduledAlerts?.local === local ? item.scheduledAlerts : null
   const due = Date.parse(fixed?.due || local)
