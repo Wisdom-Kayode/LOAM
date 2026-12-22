@@ -3,7 +3,8 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-test('enabling notifications dismisses setup and the off switch lives in Settings', async ({ page }) => {
+test('notification setup survives closing the dialog, times out, and can retry', async ({ page }) => {
+  await page.clock.install()
   await page.addInitScript(() => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
@@ -15,12 +16,14 @@ test('enabling notifications dismisses setup and the off switch lives in Setting
       requestPermission: async () => { permission = 'granted'; return permission },
     } })
     Object.defineProperty(window, 'PushManager', { value: class {} })
-    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => ({
+    const registration = {
       active: {}, pushManager: {
         getSubscription: async () => subscribed ? subscription : null,
         subscribe: async () => { subscribed = true; return subscription },
       },
-    }) })
+    }
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration })
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) })
   })
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
@@ -33,7 +36,10 @@ test('enabling notifications dismisses setup and the off switch lives in Setting
         getSession: async () => ({data:{session:{user:{id:'notification-test',email:'test@example.invalid',user_metadata:{display_name:'Tester'}}}}}),
         onAuthStateChange: () => ({data:{subscription:{unsubscribe(){}}}}),
       },
-      functions: {invoke: async () => ({ data: { registered: true } })},
+      functions: {invoke: async () => {
+        await new Promise(resolve => window.addEventListener('fixture-push-registered',resolve,{once:true}))
+        return {data:{registered:true}}
+      }},
     };` }))
   await page.goto('/#calendar')
   await page.getByRole('button', { name: 'Plan a release' }).click()
@@ -41,7 +47,20 @@ test('enabling notifications dismisses setup and the off switch lives in Setting
   await page.getByRole('button', { name: 'Schedule release' }).click()
   const setup = page.getByRole('dialog', { name: 'Publishing reminders' })
   await setup.getByRole('button', { name: 'Enable notifications' }).click()
+  await expect(setup.getByRole('status')).toContainText('Enabling notifications')
+  await setup.getByRole('button', {name:'Close',exact:true}).click()
   await expect(setup).toHaveCount(0)
+  await page.getByRole('button', {name:/^Reminders( due)?$/}).click()
+  const pending = page.getByRole('dialog',{name:'Reminders',exact:true})
+  await expect(pending.getByRole('status')).toContainText('Enabling notifications')
+  await expect(pending.getByRole('button',{name:'Enable notifications'})).toHaveCount(0)
+  await page.clock.fastForward(13000)
+  await expect(pending.getByRole('alert')).toContainText('could not confirm registration')
+  await pending.getByRole('button',{name:'Try again'}).click()
+  await expect(pending.getByRole('status')).toContainText('Enabling notifications')
+  await page.evaluate(()=>window.dispatchEvent(new Event('fixture-push-registered')))
+  await expect(pending.getByText('Notifications are on for this device.')).toBeVisible()
+  await pending.getByRole('button',{name:'Close reminders'}).click()
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Turn off notifications on this device' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Open navigation' }).click()

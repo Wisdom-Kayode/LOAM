@@ -2,7 +2,7 @@ import { AccountDialog } from './components/AccountDialog'
 import { NavigationDrawer } from './components/NavigationDrawer'
 import { recordIdeaWork } from './lib/monthlyRhythm'
 import { withSchedule, reminderDateTime, remindersFor, useReminderClock, scheduleZoneLabel } from './lib/reminders'
-import { ReminderControls, disconnectPush, useRestorePushRegistration } from './components/ReminderControls'
+import { ReminderControls, disconnectPush, PushRegistrationContext, usePushRegistration } from './components/ReminderControls'
 import { useAccountSync } from './lib/accountSync'
 import { Bell } from 'lucide-react'
 import { InstallLoam } from './components/InstallLoam'
@@ -429,7 +429,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const now = useReminderClock()
   const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
   const due = reminders.some(alert => alert.at <= now)
-  useRestorePushRegistration(email)
+  const pushRegistration = usePushRegistration(email)
   const [offerAlerts, setOfferAlerts] = useState(false)
   const closeNotificationOffer = useCallback(() => {
     setOfferAlerts(false)
@@ -684,6 +684,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading" role="status"><span aria-hidden="true" className="loam-skeleton loam-skeleton-text" /><p>Opening your workspace…</p></main>
 
   return (
+    <PushRegistrationContext value={pushRegistration}>
     <div className="loam-studio" data-update-safe={!selectedIdea && (!sync.enabled || sync.state === 'synced')}>
       {/* Toast Notification */}
       {toastMessage && (
@@ -964,5 +965,6 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       {tour !== null && <StudioTour key={tour} step={tour} move={setTour} exit={exitTour}
         onSaveName={profile.name ? undefined : saveName} />}
     </div>
+    </PushRegistrationContext>
   )
 }
