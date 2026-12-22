@@ -3,17 +3,22 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-test('notification setup survives closing the dialog, times out, and can retry', async ({ page }) => {
+for (const relay of [false, true]) test(`notification setup survives closing and can retry (${relay ? 'relay' : 'direct'})`, async ({ page }) => {
   await page.clock.install()
-  await page.addInitScript(() => {
+  await page.addInitScript((relay) => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
     let permission = 'default'
+    window.addEventListener('fixture-permission-granted', () => { permission = 'granted' })
     let subscribed = false
     const subscription = { endpoint: 'https://example.invalid/push', toJSON: () => ({}), unsubscribe: async () => true }
     Object.defineProperty(window, 'Notification', { value: {
       get permission() { return permission },
-      requestPermission: async () => { permission = 'granted'; return permission },
+      requestPermission: async () => {
+        if (relay) return new Promise(() => {})
+        permission = 'granted'
+        return permission
+      },
     } })
     Object.defineProperty(window, 'PushManager', { value: class {} })
     const registration = {
@@ -24,16 +29,28 @@ test('notification setup survives closing the dialog, times out, and can retry',
     }
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration })
     Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) })
-  })
+  }, relay)
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
-    const source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
+    let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
+    if (relay) source = source.replace(/const useRegistrationRelay = [^;]+;/, 'const useRegistrationRelay = true;')
     await route.fulfill({ response, body: source })
+  })
+  let requests = 0
+  let releaseFirstResponse!: () => void
+  const firstResponse = new Promise<void>(resolve => { releaseFirstResponse = resolve })
+  if (relay) await page.route('**/api/push-registration', async route => {
+    expect(route.request().headers().authorization).toBe('Bearer fixture-token')
+    expect(route.request().method()).toBe('POST')
+    const attempt = ++requests
+    // Drop the first request before the retry. The pending state should survive reopening.
+    if (attempt === 1) await firstResponse
+    await route.fulfill({status: attempt === 1 ? 503 : 200, json:{registered: attempt > 1}})
   })
   await page.route('**/src/lib/supabase.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
     export const supabase = {
       auth: {
-        getSession: async () => ({data:{session:{user:{id:'notification-test',email:'test@example.invalid',user_metadata:{display_name:'Tester'}}}}}),
+        getSession: async () => ({data:{session:{access_token:'fixture-token',user:{id:'notification-test',email:'test@example.invalid',user_metadata:{display_name:'Tester'}}}}}),
         onAuthStateChange: () => ({data:{subscription:{unsubscribe(){}}}}),
       },
       functions: {invoke: async () => {
@@ -47,18 +64,25 @@ test('notification setup survives closing the dialog, times out, and can retry',
   await page.getByRole('button', { name: 'Schedule release' }).click()
   const setup = page.getByRole('dialog', { name: 'Publishing reminders' })
   await setup.getByRole('button', { name: 'Enable notifications' }).click()
-  await expect(setup.getByRole('status')).toContainText('Enabling notifications')
+  if (relay) {
+    await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
+    await page.evaluate(()=>window.dispatchEvent(new Event('fixture-permission-granted')))
+  }
+  await expect(setup.getByRole('status')).toContainText('Registering this device')
   await setup.getByRole('button', {name:'Close',exact:true}).click()
   await expect(setup).toHaveCount(0)
   await page.getByRole('button', {name:/^Reminders( due)?$/}).click()
   const pending = page.getByRole('dialog',{name:'Reminders',exact:true})
-  await expect(pending.getByRole('status')).toContainText('Enabling notifications')
+  await expect(pending.getByRole('status')).toContainText('Registering this device')
   await expect(pending.getByRole('button',{name:'Enable notifications'})).toHaveCount(0)
-  await page.clock.fastForward(13000)
+  if (relay) releaseFirstResponse()
+  else await page.clock.fastForward(13000)
   await expect(pending.getByRole('alert')).toContainText('could not confirm registration')
   await pending.getByRole('button',{name:'Try again'}).click()
-  await expect(pending.getByRole('status')).toContainText('Enabling notifications')
-  await page.evaluate(()=>window.dispatchEvent(new Event('fixture-push-registered')))
+  if (!relay) {
+    await expect(pending.getByRole('status')).toContainText('Registering this device')
+    await page.evaluate(()=>window.dispatchEvent(new Event('fixture-push-registered')))
+  }
   await expect(pending.getByText('Notifications are on for this device.')).toBeVisible()
   await pending.getByRole('button',{name:'Close reminders'}).click()
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()

@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const key = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY
+const useRegistrationRelay = import.meta.env.PROD &&
+  import.meta.env.VITE_SUPABASE_URL === 'https://cusstwxaugsfixmrwcve.supabase.co'
 
 async function within<T>(request: Promise<T>, message: string, ms = 12000) {
   let timer: number | undefined
@@ -14,15 +16,46 @@ async function within<T>(request: Promise<T>, message: string, ms = 12000) {
   } finally { window.clearTimeout(timer) }
 }
 
+async function requestBrowserPermission() {
+  let check: number | undefined
+  const prompt = Notification.requestPermission()
+  const permissionChange = new Promise<NotificationPermission>(resolve => {
+    check = window.setInterval(() => {
+      if (Notification.permission !== 'default') resolve(Notification.permission)
+    }, 250)
+  })
+  const message = /Android/i.test(navigator.userAgent)
+    ? 'No permission response. Open LOAM in the browser you installed it from and allow notifications in its site settings. Then return here and try again.'
+    : 'The browser did not confirm permission. Allow notifications in your device or browser settings and try again.'
+  try {
+    const permission = await within(Promise.race([prompt, permissionChange]), message, 12000)
+    if (permission === 'default') throw new Error(message)
+  }
+  finally { window.clearInterval(check) }
+}
+
 async function subscription() {
-  const registration = await within(navigator.serviceWorker.getRegistration(), 'Notification setup could not reach the app worker.')
-  return registration?.pushManager && within(registration.pushManager.getSubscription(), 'The browser did not confirm this device’s subscription.')
+  const registration = await within(navigator.serviceWorker.getRegistration(), 'LOAM could not reach the browser’s notification worker.', 4000)
+  return registration?.pushManager && within(registration.pushManager.getSubscription(), 'The browser did not respond when LOAM checked for an existing subscription.', 4000)
 }
 
 async function register(sub: PushSubscription) {
   const message = 'LOAM could not confirm registration for this device. Try again when your connection is stable.'
+  const body = {subscription: sub.toJSON(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone}
+  if (useRegistrationRelay) {
+    const session = await within(Promise.resolve(supabase?.auth.getSession()), 'LOAM could not restore your sign-in for notifications.', 5000)
+    const token = session?.data.session?.access_token
+    if (!token) throw new Error('Sign in to LOAM to finish enabling notifications.')
+    const response = await fetch('/api/push-registration', {
+      method: 'POST', cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(8000),
+      headers:{'Content-Type':'application/json', authorization:'Bearer ' + token, apikey:import.meta.env.VITE_SUPABASE_ANON_KEY},
+      body:JSON.stringify(body),
+    }).catch(() => { throw new Error(message) })
+    if (!response.ok || !(await response.json()).registered) throw new Error(message)
+    return
+  }
   const result = await within(Promise.resolve(supabase?.functions.invoke('post-reminders', {
-    body: {subscription: sub.toJSON(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone},
+    body,
     timeout: 10000,
   })), message)
   if (!result?.data?.registered || result.error) throw new Error(message)
@@ -37,7 +70,7 @@ export async function disconnectPush() {
     'LOAM did not confirm removal.', 9000).catch(() => {})
 }
 
-type PushState = 'off' | 'checking' | 'enabling' | 'disabling' | 'on' | 'error' | 'denied'
+type PushState = 'off' | 'checking' | 'enabling' | 'registering' | 'disabling' | 'on' | 'error' | 'denied'
 
 export function usePushRegistration(email?: string) {
   const iosBrowser = isAppleMobile() && !isInstalledApp()
@@ -61,7 +94,7 @@ export function usePushRegistration(email?: string) {
         return
       }
       if (mode === 'enable' && Notification.permission === 'default') {
-        await within(Notification.requestPermission(), 'Respond to the browser’s notification prompt and try again.', 30000)
+        await requestBrowserPermission()
       }
       if (!active.current) return
       if (Notification.permission !== 'granted') {
@@ -73,10 +106,11 @@ export function usePushRegistration(email?: string) {
         const registration = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
         if (!active.current) return
         sub = await within(registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key}),
-          'The browser could not connect to its push service. Try again.')
+          'The browser did not finish creating a push subscription. Try again.', 8000)
       }
       if (!active.current) return
       if (!sub) { setState('off'); return }
+      if (mode === 'enable') setState('registering')
       await register(sub)
       lastSuccess.current = Date.now()
       if (active.current) setState('on')
@@ -124,10 +158,11 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   if (Notification.permission === 'denied' || push.state === 'denied') return <p>Allow notifications for LOAM in your device or browser settings, then reopen the bell.</p>
   if (push.state === 'checking') return null
   if (enabled && !manage) return onEnabled ? null : <p>Notifications are on for this device.</p>
-  const busy = push.state === 'enabling' || push.state === 'disabling'
+  const busy = push.state === 'enabling' || push.state === 'registering' || push.state === 'disabling'
   return <section className="grid gap-2 my-3">
     <p>Get an alert the day before and when a synced release is due. Releases without a time use 09:00.</p>
-    {busy ? <p role="status">{push.state === 'enabling' ? 'Enabling notifications. You can close this panel.' : 'Turning off notifications…'}</p>
+    {busy ? <p role="status">{push.state === 'registering' ? 'Registering this device with your LOAM account…'
+      : push.state === 'enabling' ? 'Waiting for your browser to enable notifications…' : 'Turning off notifications…'}</p>
       : <button className="loam-primary-button" onClick={push.toggle}>
         {enabled ? 'Turn off notifications on this device' : push.state === 'error' ? 'Try again' : 'Enable notifications'}
       </button>}

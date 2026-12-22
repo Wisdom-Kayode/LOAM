@@ -5,11 +5,13 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/workspace", "destination": "https://cusstwxaugsfixmrwcve.supabase.co/rest/v1/loam_workspaces" },
+    { "source": "/api/push-registration", "destination": "https://cusstwxaugsfixmrwcve.supabase.co/functions/v1/post-reminders" },
     { "source": "/privacy", "destination": "/index.html" },
     { "source": "/terms", "destination": "/index.html" }
   ],
   "headers": [
     { "source": "/api/workspace", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
+    { "source": "/api/push-registration", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }
