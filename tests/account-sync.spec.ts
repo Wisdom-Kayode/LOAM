@@ -1,4 +1,4 @@
-import { test,expect,type Page } from '@playwright/test'
+import { test,expect,webkit,type Page } from '@playwright/test'
 
 // Independent browser profiles share a simulated PostgREST store. These tests
 // exercise the actual Supabase query builder, without using any user sessions.
@@ -57,6 +57,37 @@ async function create(page:Page,title:string){
   await click(page,'Save')
   await expect(page.getByText(title,{exact:true}).first()).toBeVisible()
 }
+
+test('WebKit restores a six-idea workspace with recordings and Unicode after a failed download', async ({baseURL}) => {
+  test.setTimeout(60000)
+  const browser = await webkit.launch()
+  try {
+    const phone = await browser.newPage({baseURL, viewport:{width:390,height:844}})
+    const {rows,connect} = accountStore()
+    await connect(phone,'mobile')
+    const ideas = Array.from({length:6}, (_,index)=>({
+      id:'sample-'+index, title:index ? 'Sample '+index : 'Linkedin Post',
+      note:'It’s ready 🎵', tags:[], status:'seed', createdAt:new Date().toISOString(),
+      ...(index===1 ? {audioRecording:{dataUrl:'data:audio/webm;base64,'+'A'.repeat(2789000),duration:60,recordedAt:new Date().toISOString()}} : {})
+    }))
+    rows.set('mobile',{owner_id:'mobile',revision:68,payload:{
+      version:1,ideas,profile:{name:'Tester',weeklyGoal:3},chat_sessions:[],drafts:{},tour:'completed'
+    }})
+    await phone.addInitScript(()=>{
+      const key = 'loam-account:mobile:ideas'
+      if (!localStorage.getItem(key)) localStorage.setItem(key,'[]')
+    })
+    await phone.goto('/#ideas')
+    await synced(phone)
+    await expect(phone.getByText('6 ideas found')).toBeVisible()
+    await expect(phone.getByText('Linkedin Post',{exact:true})).toBeVisible()
+    await phone.reload()
+    await synced(phone)
+    const restored = await phone.evaluate(()=>JSON.parse(localStorage.getItem('loam-account:mobile:ideas')!))
+    expect(restored[0].note).toBe(ideas[0].note)
+    expect(restored[1].audioRecording.dataUrl.length).toBe(ideas[1].audioRecording!.dataUrl.length)
+  } finally { await browser.close() }
+})
 
 test('two devices restore account data, protect offline edits and isolate owners',async({page,browser,baseURL})=>{
   test.setTimeout(90000)

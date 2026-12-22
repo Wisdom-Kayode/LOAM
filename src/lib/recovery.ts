@@ -1,4 +1,16 @@
+// WebKit can store an ASCII JSON string in one byte per character. A single
+// typographic quote otherwise doubles the cost of every embedded recording.
+// JSON escapes keep existing readers and cloud data fully compatible.
+export function storageJson(value: string) {
+  if (value.length < 256_000 || !/[^\x00-\x7f]/.test(value)) return value
+  const escaped = value.replace(/[^\x00-\x7f]/g, char =>
+    '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'))
+  // WebKit may retain a wide backing string even after replacement.
+  return escaped.length < 2 * value.length ? atob(btoa(escaped)) : value
+}
+
 export function writeVerified(key: string, value: string) {
+  if (/:(ideas|chat_sessions|editing-draft)(:|$)/.test(key)) value = storageJson(value)
   localStorage.setItem(key, value)
   if (localStorage.getItem(key) !== value) throw new Error('Storage verification failed')
   if (/:(editing-draft|ai-composer)(:|$)/.test(key)) window.dispatchEvent(new Event('loam-workspace-change'))
