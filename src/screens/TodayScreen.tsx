@@ -1,7 +1,7 @@
 import { reminderDateTime, remindersFor } from '../lib/reminders'
 import { MonthlyChart } from '../components/MonthlyRhythm'
 import { monthlyRhythm } from '../lib/monthlyRhythm'
-import { ChevronLeft, ChevronRight, Pause, Play, Flame, Mic, Pencil, Upload } from 'lucide-react'
+import { Pause, Play, Flame, Mic, Pencil, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { recentFirst } from '../lib/ideaOrder'
 import { Icon } from '../components/Icon'
@@ -50,22 +50,32 @@ export function TodayScreen({
   const [paused, setPaused] = useState(false)
   const index = slide < slides.length ? slide : 0
   const next = slides[index]
+  const firstDot = Math.max(0, Math.min(index - 2, slides.length - 5))
   useEffect(() => {
     if (paused || slides.length < 2) return
     let timer: number
-    function restart() {
+    const due = Date.now() + 60000
+    function advance() {
       window.clearTimeout(timer)
       if (document.hidden) return
-      timer = window.setTimeout(() => {
-        if (start.current || document.querySelector('[role="dialog"],dialog[open],.loam-today-feature :focus-visible')) restart()
-        else setSlide((index + 1) % slides.length)
-      }, 60000)
+      const remaining = due - Date.now()
+      if (remaining > 0) {
+        timer = window.setTimeout(advance, remaining)
+        return
+      }
+      const blocked = document.querySelector('dialog[open], [role="dialog"]:not([aria-hidden="true"])')
+      if (start.current || blocked?.getClientRects().length ||
+          document.querySelector('.loam-today-feature .resume-action:focus-visible')) {
+        timer = window.setTimeout(advance, 1000)
+        return
+      }
+      setSlide((index + 1) % slides.length)
     }
-    restart()
-    document.addEventListener('visibilitychange', restart)
+    advance()
+    document.addEventListener('visibilitychange', advance)
     return () => {
       window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', restart)
+      document.removeEventListener('visibilitychange', advance)
     }
   }, [index, next?.id, paused, slides.length])
 
@@ -139,21 +149,28 @@ export function TodayScreen({
           start.current = null
           if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1)
         }}>
-        <button type="button" className="resume-action">
+        <button type="button" className="resume-action" onKeyDown={event => {
+          if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            event.preventDefault()
+            move(event.key === 'ArrowRight' ? 1 : -1)
+          }
+        }}>
           <span className="loam-focus-label">{index ? 'Revisit an idea' : next ? 'Pick up where you left off' : 'Start something new'}</span>
           <span className="line-clamp-2">{next?.title || 'What are you working on?'}</span>
         </button>
-        {next?.status === 'scripted' && <div className="resume-options">
-          <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>
-        </div>}
-        {next?.nextStep && <p className="loam-resume">Next: {next.nextStep}</p>}
-        {slides.length > 1 && <div className="idea-pager">
-          <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={() => setPaused(!paused)}>
-            {paused ? <Play size={15}/> : <Pause size={15}/>}
-          </button>
-          <button type="button" aria-label="Previous idea" onClick={() => move(-1)}><ChevronLeft size={18}/></button>
-          <span aria-live="polite">{index + 1} of {slides.length}</span>
-          <button type="button" aria-label="Next idea" onClick={() => move(1)}><ChevronRight size={18}/></button>
+        {next?.nextStep && <p className="loam-resume line-clamp-2">Next: {next.nextStep}</p>}
+        {(slides.length > 1 || next?.status === 'scripted') && <div className="resume-options">
+          {next?.status === 'scripted' && <button type="button" className="loam-action-chip" onClick={() => onToggleIdeaStatus(next.id, 'posted')}>Mark as published</button>}
+          {slides.length > 1 && <div className="idea-pager">
+            {slides.slice(firstDot, firstDot + 5).map((item, offset) => (
+              <button type="button" key={item.id} aria-label={`Show idea ${firstDot + offset + 1} of ${slides.length}`}
+                aria-current={item.id === next.id ? 'true' : undefined} onClick={() => setSlide(firstDot + offset)} />
+            ))}
+            <span className="loam-sr-only">{index + 1} of {slides.length}</span>
+            <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={() => setPaused(!paused)}>
+              {paused ? <Play size={15}/> : <Pause size={15}/>}
+            </button>
+          </div>}
         </div>}
       </section>
       <section className="quick-actions" aria-label="Capture options">

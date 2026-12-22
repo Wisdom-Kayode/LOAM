@@ -1056,8 +1056,11 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .loam-navigation button { border-radius:0; touch-action:manipulation }
 .loam-navigation button > *, .loam-navigation::before { pointer-events:none }
 .loam-today-feature { cursor:pointer; touch-action:pan-y pinch-zoom }
-.idea-pager { display:flex; align-items:center; gap:10px; justify-self:end; font-size:.8rem; font-weight:600 }
-.idea-pager button { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--studio-dialog-surface); color:var(--studio-ink) }
+.idea-pager { display:flex; align-items:center; margin-left:auto; color:var(--studio-ink) }
+.idea-pager button { display:grid; place-items:center; width:28px; height:38px; color:inherit }
+.idea-pager button:empty::before { content:""; width:7px; height:7px; background:currentColor; opacity:.38; border-radius:8px }
+.idea-pager button[aria-current=true]::before { width:22px; opacity:1 }
+.idea-pager button:last-child { width:38px; margin-left:4px }
 .loam-navigation button[aria-current="page"] { background:transparent; color:#17642b }
 .loam-navigation::before {
   content:""; position:absolute; z-index:-1; top:5px; bottom:5px; left:9px;
@@ -1155,8 +1158,9 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-studio,.loam-auth-page { font-family:Inter,"Segoe UI",system-ui,sans-serif }
 .loam-studio .loam-today-feature { min-height:0; gap:6px; padding:16px; border-radius:21px }
 .resume-action { display:grid; grid-template-columns:minmax(0,1fr); gap:4px 12px; text-align:left; align-items:center; overflow-wrap:anywhere }
-.resume-action .loam-focus-label { font-weight:700; font-size:1.12rem; opacity:1; margin:0 }
-.resume-options { display:flex; gap:12px; flex-wrap:wrap }
+.resume-action .loam-focus-label { font-weight:600; font-size:.9rem; opacity:.85; margin:0 }
+.resume-action .line-clamp-2 { font:750 clamp(1.25rem,4vw,1.5rem)/1.2 var(--font-headline); letter-spacing:-.025em; text-wrap:pretty }
+.resume-options { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-bottom:-6px }
 .loam-action-chip {
   display: inline-flex; align-items: center; justify-content: center; min-height: 36px;
   padding: 4px 11px; border: 1px solid color-mix(in srgb, var(--studio-ink) 40%, var(--loam-line));
