@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const key = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY
+const isSamsungBrowser = () => /SamsungBrowser\//i.test(navigator.userAgent)
 const useRegistrationRelay = import.meta.env.PROD &&
   import.meta.env.VITE_SUPABASE_URL === 'https://cusstwxaugsfixmrwcve.supabase.co'
 
@@ -93,20 +94,24 @@ export function usePushRegistration(email?: string) {
         if (active.current) setState('off')
         return
       }
-      if (mode === 'enable' && Notification.permission === 'default') {
+      // Samsung Internet can prompt as part of creating the subscription.
+      const promptWithSubscription = mode === 'enable' && isSamsungBrowser() && Notification.permission === 'default'
+      if (mode === 'enable' && Notification.permission === 'default' && !promptWithSubscription) {
         await requestBrowserPermission()
       }
       if (!active.current) return
-      if (Notification.permission !== 'granted') {
+      if (Notification.permission !== 'granted' && !promptWithSubscription) {
         setState(Notification.permission === 'denied' ? 'denied' : 'off')
         return
       }
-      let sub = await subscription()
+      let sub = promptWithSubscription ? null : await subscription()
       if (!sub && mode === 'enable') {
         const registration = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
         if (!active.current) return
         sub = await within(registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key}),
-          'The browser did not finish creating a push subscription. Try again.', 8000)
+          promptWithSubscription
+            ? 'Samsung Internet did not finish the notification request. If it shows a permission prompt, choose Allow and try again.'
+            : 'The browser did not finish creating a push subscription. Try again.', promptWithSubscription ? 15000 : 8000)
       }
       if (!active.current) return
       if (!sub) { setState('off'); return }
