@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LOAM permission diagnostic</title>
+    <style>
+        body {
+            font: 18px system-ui, sans-serif;
+            line-height: 1.5;
+            max-width: 40rem;
+            margin: 2rem auto;
+            padding: 0 1rem
+        }
+
+        button {
+            font: inherit;
+            padding: .8rem
+        }
+
+        p {
+            overflow-wrap: anywhere
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Notification permission test</h1>
+    <p>Preview only. This requests browser permission but does not send a notification.</p>
+    <p id="before"></p>
+    <button id="request" type="button">Request permission</button>
+    <p id="result" aria-live="polite">Not requested yet.</p>
+    <p><a href="/">Open LOAM preview</a></p>
+    <script>
+        const before = document.getElementById('before');
+        const button = document.getElementById('request');
+        const result = document.getElementById('result');
+        if (!('Notification' in window)) {
+            before.textContent = 'Notification API unavailable.';
+            button.disabled = true;
+        } else {
+            before.textContent = 'Before request: ' + Notification.permission;
+        }
+        button.addEventListener('click', () => {
+            button.disabled = true;
+            result.textContent = 'Waiting for browser response...';
+            let settled = false;
+            try {
+                const request = Notification.requestPermission();
+                if (!request || typeof request.then !== 'function') {
+                    result.textContent = 'No promise returned. Current permission: ' + Notification.permission;
+                    return;
+                }
+                setTimeout(() => {
+                    if (!settled) result.textContent = 'No response after 12 seconds. Current permission: ' + Notification.permission;
+                }, 12000);
+                request.then(value => {
+                    settled = true;
+                    result.textContent = 'Result: ' + value + '. Current permission: ' + Notification.permission;
+                }, error => {
+                    settled = true;
+                    result.textContent = 'Request rejected: ' + error.name + '. Current permission: ' + Notification.permission;
+                });
+            } catch (error) {
+                settled = true;
+                result.textContent = 'Request threw: ' + error.name + '. Current permission: ' + Notification.permission;
+            }
+        });
+    </script>
+</body>
+
+</html>
