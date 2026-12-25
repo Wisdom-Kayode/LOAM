@@ -109,6 +109,10 @@ export function usePushRegistration(email?: string) {
       if (!sub && mode === 'enable') {
         // A cached, active registration lets the Samsung consent prompt start
         // directly from the tap, before another browser task can consume it.
+        if (promptWithSubscription && !readyRegistration.current?.active) {
+          readyRegistration.current = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again.')
+          throw new Error('Notifications are ready. Tap Try again to continue.')
+        }
         const registration = readyRegistration.current?.active ? readyRegistration.current
           : await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
         if (!active.current) return

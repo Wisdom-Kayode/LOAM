@@ -3,11 +3,12 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
+for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
   const relay = mode !== 'direct'
-  const samsung = mode === 'samsung'
+  const samsung = mode.startsWith('samsung')
+  const cold = mode === 'samsung-cold'
   await page.clock.install()
-  await page.addInitScript(({ relay, samsung }) => {
+  await page.addInitScript(({ relay, samsung, cold }) => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
     let permission = 'default'
@@ -35,8 +36,8 @@ for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup surv
       },
     }
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration })
-    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) })
-  }, {relay,samsung})
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: cold ? new Promise(resolve => window.addEventListener('fixture-worker-ready', () => resolve(registration), {once:true})) : Promise.resolve(registration) })
+  }, {relay,samsung,cold})
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
     let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
@@ -71,6 +72,12 @@ for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup surv
   await page.getByRole('button', { name: 'Schedule release' }).click()
   const setup = page.getByRole('dialog', { name: 'Publishing reminders' })
   await setup.getByRole('button', { name: 'Enable notifications' }).click()
+  if (cold) {
+    await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
+    await page.evaluate(() => window.dispatchEvent(new Event('fixture-worker-ready')))
+    await expect(setup.getByRole('alert')).toContainText('Notifications are ready')
+    await setup.getByRole('button', { name: 'Try again' }).click()
+  }
   if (relay && !samsung) {
     await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
     await page.evaluate(()=>window.dispatchEvent(new Event('fixture-permission-granted')))
