@@ -142,7 +142,7 @@ test('a stalled schedule upload retries through LOAM without replaying the write
   } finally { release() }
 })
 
-test('saving an imminent release gets past a stalled workspace read', async ({page})=>{
+test('rescheduling an imminent release gets past a stalled read and syncs to another device', async ({page,browser,baseURL})=>{
   const {rows,connect}=accountStore()
   await connect(page,'near-term')
   await page.goto('/#ideas')
@@ -150,6 +150,10 @@ test('saving an imminent release gets past a stalled workspace read', async ({pa
   await create(page,'Timed release')
   await expect.poll(()=>rows.get('near-term')?.payload.ideas.length).toBe(1)
   await synced(page)
+  const observer = await browser.newPage({baseURL})
+  await connect(observer,'near-term')
+  await observer.goto('/#calendar')
+  await synced(observer)
   await page.getByRole('button',{name:'Timed release',exact:true}).click()
   await page.getByText('Schedule',{exact:true}).click()
   await page.locator('input[type=date]').fill('2030-01-02')
@@ -172,7 +176,8 @@ test('saving an imminent release gets past a stalled workspace read', async ({pa
     })
     await click(page,'Save')
     await expect.poll(()=>rows.get('near-term')?.payload.ideas[0]?.scheduledTime,{timeout:6000}).toBe('21:11')
-  } finally { release() }
+    await expect(observer.getByText(/at 21:11/)).toBeVisible({timeout:12000})
+  } finally { release(); await observer.close() }
 })
 
 test('WebKit restores a six-idea workspace with recordings and Unicode after a failed download', async ({baseURL}) => {

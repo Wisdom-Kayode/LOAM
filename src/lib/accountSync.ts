@@ -381,7 +381,7 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
     const interval=setInterval(()=>{
       // Realtime is primary. Check for missed events after sleep or a silent
       // socket disconnect, backing off when the account request actually fails.
-      const cadence=document.hidden ? 20 : connected ? 5 : 1
+      const cadence=document.hidden ? 20 : connected ? 2 : 1
       if(!running && !failures && ++ticks%cadence===0) wake()
     },3000)
     schedule(0)
