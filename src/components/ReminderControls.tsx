@@ -4,7 +4,6 @@ import { supabase } from '../lib/supabase'
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const key = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY
-const isSamsungBrowser = () => /SamsungBrowser\//i.test(navigator.userAgent)
 const useRegistrationRelay = import.meta.env.PROD &&
   import.meta.env.VITE_SUPABASE_URL === 'https://cusstwxaugsfixmrwcve.supabase.co'
 
@@ -82,7 +81,6 @@ export function usePushRegistration(email?: string) {
   const active = useRef(false)
   const running = useRef(false)
   const lastSuccess = useRef(0)
-  const readyRegistration = useRef<ServiceWorkerRegistration | null>(null)
 
   async function run(mode: 'check' | 'enable' | 'disable') {
     if (running.current || !email || !available || iosBrowser) return
@@ -95,27 +93,22 @@ export function usePushRegistration(email?: string) {
         if (active.current) setState('off')
         return
       }
-      // Samsung Internet can prompt as part of creating the subscription.
-      const promptWithSubscription = mode === 'enable' && isSamsungBrowser() && Notification.permission === 'default'
-      if (mode === 'enable' && Notification.permission === 'default' && !promptWithSubscription) {
+      // Request consent directly from the click, as in the permission diagnostic.
+      // Readiness checks and push registration come after the browser grants it.
+      if (mode === 'enable' && Notification.permission === 'default') {
         await requestBrowserPermission()
       }
       if (!active.current) return
-      if (Notification.permission !== 'granted' && !promptWithSubscription) {
+      if (Notification.permission !== 'granted') {
         setState(Notification.permission === 'denied' ? 'denied' : 'off')
         return
       }
-      let sub = promptWithSubscription ? null : await subscription()
+      let sub = await subscription()
       if (!sub && mode === 'enable') {
-        // A cached, active registration lets the Samsung consent prompt start
-        // directly from the tap, before another browser task can consume it.
-        const registration = readyRegistration.current?.active ? readyRegistration.current
-          : await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
+        const registration = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
         if (!active.current) return
         sub = await within(registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key}),
-          promptWithSubscription
-            ? 'Samsung Internet did not finish the notification request. If it shows a permission prompt, choose Allow and try again.'
-            : 'The browser did not finish creating a push subscription. Try again.', promptWithSubscription ? 15000 : 8000)
+          'The browser did not finish creating a push subscription. Try again.', 8000)
       }
       if (!active.current) return
       if (!sub) { setState('off'); return }
@@ -133,12 +126,6 @@ export function usePushRegistration(email?: string) {
 
   useEffect(() => {
     active.current = true
-    let current = true
-    if (email && available && isSamsungBrowser()) {
-      void navigator.serviceWorker.ready.then(registration => {
-        if (current) readyRegistration.current = registration
-      }).catch(() => {})
-    }
     function restore() {
       if (!document.hidden && Date.now() - lastSuccess.current >= 60 * 60 * 1000) void run('check')
     }
@@ -146,7 +133,6 @@ export function usePushRegistration(email?: string) {
     document.addEventListener('visibilitychange', restore)
     window.addEventListener('online', restore)
     return () => {
-      current = false
       active.current = false
       document.removeEventListener('visibilitychange', restore)
       window.removeEventListener('online', restore)

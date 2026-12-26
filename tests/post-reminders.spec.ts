@@ -3,14 +3,16 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
+for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
   const relay = mode !== 'direct'
-  const samsung = mode === 'samsung'
+  const samsung = mode.startsWith('samsung')
+  const cold = mode === 'samsung-cold'
   await page.clock.install()
-  await page.addInitScript(({ relay, samsung }) => {
+  await page.addInitScript(({ relay, samsung, cold }) => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
     let permission = 'default'
+    let workerReady = !cold
     if (samsung) Object.defineProperty(navigator, 'userAgent', {value:'Mozilla/5.0 (Linux; Android 15) SamsungBrowser/28.0'})
     window.addEventListener('fixture-permission-granted', () => { permission = 'granted' })
     let subscribed = false
@@ -18,6 +20,11 @@ for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup surv
     Object.defineProperty(window, 'Notification', { value: {
       get permission() { return permission },
       requestPermission: async () => {
+        if (samsung) {
+          if (!navigator.userActivation.isActive) throw new Error('Permission requires a direct tap')
+          permission = 'granted'
+          return permission
+        }
         if (relay) return new Promise(() => {})
         permission = 'granted'
         return permission
@@ -28,15 +35,18 @@ for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup surv
       active: {}, pushManager: {
         getSubscription: async () => subscribed ? subscription : null,
         subscribe: async () => {
-          if (samsung) permission = 'granted'
+          if (permission !== 'granted' || !workerReady) throw new Error('Subscription requires permission and an active worker')
           subscribed = true
           return subscription
         },
       },
     }
-    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration })
-    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) })
-  }, {relay,samsung})
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => workerReady ? registration : undefined })
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: cold ? new Promise(resolve => window.addEventListener('fixture-worker-ready', () => {
+      workerReady = true
+      resolve(registration)
+    }, {once:true})) : Promise.resolve(registration) })
+  }, {relay,samsung,cold})
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
     let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
@@ -71,6 +81,11 @@ for (const mode of ['direct', 'relay', 'samsung']) test(`notification setup surv
   await page.getByRole('button', { name: 'Schedule release' }).click()
   const setup = page.getByRole('dialog', { name: 'Publishing reminders' })
   await setup.getByRole('button', { name: 'Enable notifications' }).click()
+  if (cold) {
+    await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
+    await expect.poll(() => page.evaluate(() => Notification.permission)).toBe('granted')
+    await page.evaluate(() => window.dispatchEvent(new Event('fixture-worker-ready')))
+  }
   if (relay && !samsung) {
     await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
     await page.evaluate(()=>window.dispatchEvent(new Event('fixture-permission-granted')))
