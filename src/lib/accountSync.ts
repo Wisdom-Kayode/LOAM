@@ -232,7 +232,14 @@ export function useAccountSync(prefix:string,apply:(data:Snapshot)=>void, busy:b
       wake()
     }
     const resume=()=>{
-      if(document.hidden) return
+      if(document.hidden) {
+        // Start pending saves before mobile suspension freezes debounce timers.
+        if(pending && !running) {
+          window.clearTimeout(timer)
+          void sync()
+        }
+        return
+      }
       // A mobile browser can freeze a request during suspension without
       // dispatching an online event when it returns.
       if(activeRead && Date.now()-readStartedAt>=5000) activeRead.abort()

@@ -486,3 +486,24 @@ test('calendar catches up on resume and stale offline signals cannot block accou
     }
   }finally{await android.close()}
 })
+
+test('a stale Samsung tab changing sort keeps the schedule saved by the installed app',async({page})=>{
+  const {connect,rows}=accountStore()
+  await connect(page,'schedule-race')
+  await page.goto('/#ideas')
+  await synced(page)
+  await create(page,'Early release')
+  await synced(page)
+  // Both surfaces share storage. Simulate a write before this tab handles its storage event.
+  await page.evaluate(()=>{
+    const key='loam-account:schedule-race:ideas'
+    const ideas=JSON.parse(localStorage.getItem(key)!)
+    Object.assign(ideas[0],{scheduledFor:'2030-01-02',scheduledTime:'05:35',scheduleZone:'Africa/Freetown'})
+    localStorage.setItem(key,JSON.stringify(ideas))
+    const order=document.querySelector('option[value="oldest"]')!.parentElement as HTMLSelectElement
+    order.value='oldest'
+    order.dispatchEvent(new Event('change',{bubbles:true}))
+  })
+  await expect.poll(()=>rows.get('schedule-race')?.payload.profile.ideaOrder).toBe('oldest')
+  expect(rows.get('schedule-race')?.payload.ideas[0].scheduledTime).toBe('05:35')
+})

@@ -469,12 +469,18 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     }
   }, [profile.dark, profile.themeMode, profile.accent])
 
+  // A suspended tab can resume before it receives another window's storage event.
+  // Never write its unchanged idea list back during a profile or chat update.
+  const persisted = useRef<{prefix:string, values:Record<string,unknown>}>({prefix, values:{}})
   useEffect(() => {
+    if (persisted.current.prefix !== prefix) persisted.current = {prefix, values:{}}
     let failed = false
     for (const [key, value] of Object.entries({ ideas, profile, chat_sessions: chatSessions })) {
       try {
         if (blocked.current.has(key)) { failed = true; continue }
+        if (persisted.current.values[key] === value) continue
         writeVerified(prefix + ':' + key, JSON.stringify(value))
+        persisted.current.values[key] = value
       } catch {
         failed = true
       }
