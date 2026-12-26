@@ -25,11 +25,25 @@ async function requestBrowserPermission() {
     }, 250)
   })
   const message = /Android/i.test(navigator.userAgent)
-    ? 'No permission response. Open LOAM in the browser you installed it from and allow notifications in its site settings. Then return here and try again.'
+    ? 'The browser did not confirm notification permission. If it is already allowed in settings, this browser has not enabled push for LOAM.'
     : 'The browser did not confirm permission. Allow notifications in your device or browser settings and try again.'
+  const existingPushPermission = /SamsungBrowser\//i.test(navigator.userAgent)
+    ? navigator.serviceWorker.getRegistration().then(async registration => {
+      const push = registration?.pushManager
+      return (await push?.permissionState?.({userVisibleOnly:true, applicationServerKey:key})) === 'granted'
+    }).catch(() => false)
+    : Promise.resolve(false)
+  // Some browsers expose an existing Push grant even while the notification
+  // prompt is unanswered. subscribe() still enforces the browser's permission.
+  const pushGrant = new Promise<NotificationPermission>(resolve => {
+    void existingPushPermission.then(granted => { if (granted) resolve('granted') })
+  })
   try {
-    const permission = await within(Promise.race([prompt, permissionChange]), message, 12000)
+    const promptResult = prompt.then(async result =>
+      result === 'default' && await existingPushPermission ? 'granted' : result)
+    const permission = await within(Promise.race([promptResult, permissionChange, pushGrant]), message, 12000)
     if (permission === 'default') throw new Error(message)
+    return permission
   }
   finally { window.clearInterval(check) }
 }
@@ -95,12 +109,12 @@ export function usePushRegistration(email?: string) {
       }
       // Request consent directly from the click, as in the permission diagnostic.
       // Readiness checks and push registration come after the browser grants it.
-      if (mode === 'enable' && Notification.permission === 'default') {
-        await requestBrowserPermission()
-      }
+      const permission = mode === 'enable' && Notification.permission === 'default'
+        ? await requestBrowserPermission()
+        : Notification.permission
       if (!active.current) return
-      if (Notification.permission !== 'granted') {
-        setState(Notification.permission === 'denied' ? 'denied' : 'off')
+      if (permission !== 'granted' || Notification.permission === 'denied') {
+        setState(permission === 'denied' || Notification.permission === 'denied' ? 'denied' : 'off')
         return
       }
       let sub = await subscription()

@@ -3,12 +3,13 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
+for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-granted']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
   const relay = mode !== 'direct'
   const samsung = mode.startsWith('samsung')
   const cold = mode === 'samsung-cold'
+  const pushGranted = mode === 'samsung-push-granted'
   await page.clock.install()
-  await page.addInitScript(({ relay, samsung, cold }) => {
+  await page.addInitScript(({ relay, samsung, cold, pushGranted }) => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
     let permission = 'default'
@@ -20,6 +21,7 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notific
     Object.defineProperty(window, 'Notification', { value: {
       get permission() { return permission },
       requestPermission: async () => {
+        if (pushGranted) return new Promise(() => {})
         if (samsung) {
           if (!navigator.userActivation.isActive) throw new Error('Permission requires a direct tap')
           permission = 'granted'
@@ -33,9 +35,10 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notific
     Object.defineProperty(window, 'PushManager', { value: class {} })
     const registration = {
       active: {}, pushManager: {
+        permissionState: async () => pushGranted ? 'granted' : 'prompt',
         getSubscription: async () => subscribed ? subscription : null,
         subscribe: async () => {
-          if (permission !== 'granted' || !workerReady) throw new Error('Subscription requires permission and an active worker')
+          if ((permission !== 'granted' && !pushGranted) || !workerReady) throw new Error('Subscription requires permission and an active worker')
           subscribed = true
           return subscription
         },
@@ -46,7 +49,7 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold']) test(`notific
       workerReady = true
       resolve(registration)
     }, {once:true})) : Promise.resolve(registration) })
-  }, {relay,samsung,cold})
+  }, {relay,samsung,cold,pushGranted})
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
     let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
