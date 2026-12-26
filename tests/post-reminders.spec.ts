@@ -3,13 +3,13 @@ import { withSchedule,remindersFor } from '../src/lib/reminders'
 import type {Idea} from '../src/types'
 const idea:Idea={id:'fixture',title:'Launch',note:'',createdAt:'2026-12-19',status:'seed',tags:[]}
 
-for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-granted']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
+for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-granted', 'samsung-stalled', 'samsung-callback']) test(`notification setup survives closing and can retry (${mode})`, async ({ page }) => {
   const relay = mode !== 'direct'
   const samsung = mode.startsWith('samsung')
   const cold = mode === 'samsung-cold'
   const pushGranted = mode === 'samsung-push-granted'
   await page.clock.install()
-  await page.addInitScript(({ relay, samsung, cold, pushGranted }) => {
+  await page.addInitScript(({ relay, samsung, cold, pushGranted, mode }) => {
     const account = 'notification-test'
     localStorage.setItem(`loam-account:${account}:tour`, 'completed')
     let permission = 'default'
@@ -20,7 +20,9 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
     const subscription = { endpoint: 'https://example.invalid/push', toJSON: () => ({}), unsubscribe: async () => true }
     Object.defineProperty(window, 'Notification', { value: {
       get permission() { return permission },
-      requestPermission: async () => {
+      requestPermission: async (callback:NotificationPermissionCallback) => {
+        if (mode === 'samsung-callback') { callback('granted'); permission = 'granted'; return new Promise(() => {}) }
+        if (mode === 'samsung-stalled') return new Promise(() => {})
         if (pushGranted) return new Promise(() => {})
         if (samsung) {
           if (!navigator.userActivation.isActive) throw new Error('Permission requires a direct tap')
@@ -37,7 +39,11 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
       active: {}, pushManager: {
         permissionState: async () => pushGranted ? 'granted' : 'prompt',
         getSubscription: async () => subscribed ? subscription : null,
-        subscribe: async () => {
+        subscribe: async ({applicationServerKey}:{applicationServerKey:Uint8Array}) => {
+          if (mode === 'samsung-stalled') {
+            if (!navigator.userActivation.isActive || !(applicationServerKey instanceof Uint8Array)) throw new Error('Missing activation or binary key')
+            permission = 'granted'
+          }
           if ((permission !== 'granted' && !pushGranted) || !workerReady) throw new Error('Subscription requires permission and an active worker')
           subscribed = true
           return subscription
@@ -49,10 +55,10 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
       workerReady = true
       resolve(registration)
     }, {once:true})) : Promise.resolve(registration) })
-  }, {relay,samsung,cold,pushGranted})
+  }, {relay,samsung,cold,pushGranted,mode})
   await page.route('**/src/components/ReminderControls.tsx*', async route => {
     const response = await route.fetch()
-    let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"fixture-key"')
+    let source = (await response.text()).replaceAll('import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY', '"Zml4dHVyZQ"')
     if (relay) source = source.replace(/const useRegistrationRelay = [^;]+;/, 'const useRegistrationRelay = true;')
     await route.fulfill({ response, body: source })
   })
@@ -84,6 +90,10 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
   await page.getByRole('button', { name: 'Schedule release' }).click()
   const setup = page.getByRole('dialog', { name: 'Publishing reminders' })
   await setup.getByRole('button', { name: 'Enable notifications' }).click()
+  if (mode === 'samsung-stalled') {
+    await page.clock.fastForward(5100)
+    await setup.getByRole('button', {name:'Connect push'}).click()
+  }
   if (cold) {
     await expect(setup.getByRole('status')).toContainText('Waiting for your browser')
     await expect.poll(() => page.evaluate(() => Notification.permission)).toBe('granted')

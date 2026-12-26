@@ -16,21 +16,33 @@ async function within<T>(request: Promise<T>, message: string, ms = 12000) {
   } finally { window.clearTimeout(timer) }
 }
 
+const samsung = () => /SamsungBrowser/i.test(navigator.userAgent)
+class UnansweredPermission extends Error {}
+
+function pushOptions() {
+  // Pass the public VAPID key as bytes for browsers without string-key support.
+  const raw = key.replace(/-/g, '+').replace(/_/g, '/')
+  return {userVisibleOnly:true, applicationServerKey:Uint8Array.from(atob(raw), c => c.charCodeAt(0))}
+}
+
 async function requestBrowserPermission() {
   let check: number | undefined
-  const prompt = Notification.requestPermission()
+  const prompt = new Promise<NotificationPermission>((resolve, reject) => {
+    // Some browser versions only complete the callback.
+    Notification.requestPermission(resolve)?.then(resolve, reject)
+  })
   const permissionChange = new Promise<NotificationPermission>(resolve => {
     check = window.setInterval(() => {
       if (Notification.permission !== 'default') resolve(Notification.permission)
     }, 250)
   })
-  const message = /Android/i.test(navigator.userAgent)
+  const message = samsung() ? 'Tap Connect push to request a device subscription directly.' : /Android/i.test(navigator.userAgent)
     ? 'The browser did not confirm notification permission. If it is already allowed in settings, this browser has not enabled push for LOAM.'
     : 'The browser did not confirm permission. Allow notifications in your device or browser settings and try again.'
   const existingPushPermission = /SamsungBrowser\//i.test(navigator.userAgent)
     ? navigator.serviceWorker.getRegistration().then(async registration => {
       const push = registration?.pushManager
-      return (await push?.permissionState?.({userVisibleOnly:true, applicationServerKey:key})) === 'granted'
+      return (await push?.permissionState?.(pushOptions())) === 'granted'
     }).catch(() => false)
     : Promise.resolve(false)
   // Some browsers expose an existing Push grant even while the notification
@@ -41,11 +53,14 @@ async function requestBrowserPermission() {
   try {
     const promptResult = prompt.then(async result =>
       result === 'default' && await existingPushPermission ? 'granted' : result)
-    const permission = await within(Promise.race([promptResult, permissionChange, pushGrant]), message, 12000)
+    const permission = await within(Promise.race([promptResult, permissionChange, pushGrant]), message, samsung() ? 5000 : 12000)
     if (permission === 'default') throw new Error(message)
     return permission
   }
-  finally { window.clearInterval(check) }
+  catch (error) {
+    if (samsung() && error instanceof Error && error.message === message) throw new UnansweredPermission(message)
+    throw error
+  } finally { window.clearInterval(check) }
 }
 
 async function subscription() {
@@ -84,7 +99,7 @@ export async function disconnectPush() {
     'LOAM did not confirm removal.', 9000).catch(() => {})
 }
 
-type PushState = 'off' | 'checking' | 'enabling' | 'registering' | 'disabling' | 'on' | 'error' | 'denied'
+type PushState = 'connect' | 'off' | 'checking' | 'enabling' | 'registering' | 'disabling' | 'on' | 'error' | 'denied'
 
 export function usePushRegistration(email?: string) {
   const iosBrowser = isAppleMobile() && !isInstalledApp()
@@ -92,6 +107,7 @@ export function usePushRegistration(email?: string) {
   const [state, setState] = useState<PushState>(() =>
     email && available && !iosBrowser && Notification.permission === 'granted' ? 'checking' : 'off')
   const [error, setError] = useState('')
+  const worker = useRef<ServiceWorkerRegistration | null>(null)
   const active = useRef(false)
   const running = useRef(false)
   const lastSuccess = useRef(0)
@@ -107,22 +123,30 @@ export function usePushRegistration(email?: string) {
         if (active.current) setState('off')
         return
       }
-      // Request consent directly from the click, as in the permission diagnostic.
-      // Readiness checks and push registration come after the browser grants it.
-      const permission = mode === 'enable' && Notification.permission === 'default'
-        ? await requestBrowserPermission()
-        : Notification.permission
-      if (!active.current) return
-      if (permission !== 'granted' || Notification.permission === 'denied') {
-        setState(permission === 'denied' || Notification.permission === 'denied' ? 'denied' : 'off')
-        return
-      }
-      let sub = await subscription()
-      if (!sub && mode === 'enable') {
-        const registration = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
-        if (!active.current) return
-        sub = await within(registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key}),
-          'The browser did not finish creating a push subscription. Try again.', 8000)
+      if (Notification.permission === 'denied') { setState('denied'); return }
+      const connect = mode === 'enable' && state === 'connect' && samsung()
+      let sub: PushSubscription | null | undefined
+      if (connect) {
+        // Keep transient activation. Do not queue behind a stalled permission request.
+        const ready = worker.current ?? await within(navigator.serviceWorker.ready, 'Notification worker unavailable.', 4000)
+        sub = await within(ready.pushManager.subscribe(pushOptions()),
+          'Samsung Internet did not return a push subscription. No reminder can reach this browser yet.', 15000)
+      } else {
+        if (mode === 'enable' && Notification.permission === 'default') {
+          const permission = await requestBrowserPermission()
+          if (permission !== 'granted') { setState(permission === 'denied' ? 'denied' : 'off'); return }
+        } else if (Notification.permission !== 'granted' && !samsung()) {
+          setState('off')
+          return
+        }
+        if (!active.current || String(Notification.permission) === 'denied') { setState('denied'); return }
+        sub = await subscription()
+        if (!sub && mode === 'enable') {
+          const ready = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
+          if (!active.current) return
+          sub = await within(ready.pushManager.subscribe(pushOptions()),
+            'The browser did not finish creating a push subscription. Try again.', 12000)
+        }
       }
       if (!active.current) return
       if (!sub) { setState('off'); return }
@@ -133,13 +157,14 @@ export function usePushRegistration(email?: string) {
     } catch (failure) {
       if (active.current) {
         setError(failure instanceof Error ? failure.message : 'Could not enable notifications. Try again.')
-        setState('error')
+        setState(failure instanceof UnansweredPermission ? 'connect' : 'error')
       }
     } finally { running.current = false }
   }
 
   useEffect(() => {
     active.current = true
+    if (available && samsung()) void navigator.serviceWorker.ready.then(r => { worker.current = r }).catch(() => {})
     function restore() {
       if (!document.hidden && Date.now() - lastSuccess.current >= 60 * 60 * 1000) void run('check')
     }
@@ -180,8 +205,8 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
     {busy ? <p role="status">{push.state === 'registering' ? 'Registering this device with your LOAM account…'
       : push.state === 'enabling' ? 'Waiting for your browser to enable notifications…' : 'Turning off notifications…'}</p>
       : <button className="loam-primary-button" onClick={push.toggle}>
-        {enabled ? 'Turn off notifications on this device' : push.state === 'error' ? 'Try again' : 'Enable notifications'}
+        {enabled ? 'Turn off notifications on this device' : push.state === 'connect' ? 'Connect push' : push.state === 'error' ? 'Try again' : 'Enable notifications'}
       </button>}
-    {push.state === 'error' && <p role="alert">{push.error}</p>}
+    {(push.state === 'error' || push.state === 'connect') && <p role="alert">{push.error}</p>}
   </section>
 }
