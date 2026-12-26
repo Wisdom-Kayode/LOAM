@@ -16,10 +16,10 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
     let workerReady = !cold
     if (samsung) Object.defineProperty(navigator, 'userAgent', {value:'Mozilla/5.0 (Linux; Android 15) SamsungBrowser/28.0'})
     window.addEventListener('fixture-permission-granted', () => { permission = 'granted' })
-    let subscribed = false
+    let subscribed = sessionStorage.getItem('fixture-push-subscription') === 'yes'
     const subscription = { endpoint: 'https://example.invalid/push', toJSON: () => ({}), unsubscribe: async () => true }
     Object.defineProperty(window, 'Notification', { value: {
-      get permission() { return permission },
+      get permission() { return subscribed ? 'granted' : permission },
       requestPermission: async (callback:NotificationPermissionCallback) => {
         if (mode === 'samsung-callback') { callback('granted'); permission = 'granted'; return new Promise(() => {}) }
         if (mode === 'samsung-stalled') return new Promise(() => {})
@@ -36,7 +36,7 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
     } })
     Object.defineProperty(window, 'PushManager', { value: class {} })
     const registration = {
-      active: {}, pushManager: {
+      active: {}, showNotification: async () => {}, pushManager: {
         permissionState: async () => pushGranted ? 'granted' : 'prompt',
         getSubscription: async () => subscribed ? subscription : null,
         subscribe: async ({applicationServerKey}:{applicationServerKey:Uint8Array}) => {
@@ -46,6 +46,7 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
           }
           if ((permission !== 'granted' && !pushGranted) || !workerReady) throw new Error('Subscription requires permission and an active worker')
           subscribed = true
+          sessionStorage.setItem('fixture-push-subscription','yes')
           return subscription
         },
       },
@@ -71,7 +72,7 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
     const attempt = ++requests
     // Drop the first request before the retry. The pending state should survive reopening.
     if (attempt === 1) await firstResponse
-    await route.fulfill({status: attempt === 1 ? 503 : 200, json:{registered: attempt > 1}})
+    await route.fulfill({status: attempt === 2 ? 200 : 503, json:{registered: attempt === 2}})
   })
   await page.route('**/src/lib/supabase.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
     export const supabase = {
@@ -129,6 +130,19 @@ for (const mode of ['direct', 'relay', 'samsung', 'samsung-cold', 'samsung-push-
   const reminders = page.getByRole('dialog',{name:'Reminders',exact:true})
   await expect(reminders.getByText('Notifications are on for this device.')).toBeVisible()
   await expect(reminders.getByRole('button',{name:/checking notifications/i})).toHaveCount(0)
+  if (mode === 'samsung') {
+    await reminders.getByRole('button',{name:'Close reminders'}).click()
+    await page.reload()
+    await expect.poll(()=>requests).toBeGreaterThanOrEqual(3)
+    await page.getByRole('button',{name:/^Reminders( due)?$/}).click()
+    await expect(reminders.getByText('Notifications are on for this device.')).toBeVisible()
+    await expect(reminders.getByRole('button',{name:'Try again'})).toHaveCount(0)
+    await reminders.getByRole('button',{name:'Close reminders'}).click()
+    const notifications=page.getByRole('region',{name:'Notifications'})
+    await notifications.getByRole('button',{name:'Test notification on this device'}).click()
+    await expect(notifications.getByRole('status')).toContainText('Check for “LOAM notification test”')
+    return
+  }
   await reminders.getByRole('button',{name:'Close reminders'}).click()
   await page.getByRole('button', {name:/^Reminders( due)?$/}).click()
   await expect(reminders.getByRole('button',{name:/checking notifications/i})).toHaveCount(0)

@@ -65,7 +65,8 @@ async function requestBrowserPermission() {
 
 async function subscription() {
   const registration = await within(navigator.serviceWorker.getRegistration(), 'LOAM could not reach the browser’s notification worker.', 4000)
-  return registration?.pushManager && within(registration.pushManager.getSubscription(), 'The browser did not respond when LOAM checked for an existing subscription.', 4000)
+  if (!registration?.active || !registration.pushManager) return undefined
+  return within(registration.pushManager.getSubscription(), 'The browser did not respond when LOAM checked for an existing subscription.', 4000)
 }
 
 async function register(sub: PushSubscription) {
@@ -101,16 +102,31 @@ export async function disconnectPush() {
 
 type PushState = 'connect' | 'off' | 'checking' | 'enabling' | 'registering' | 'disabling' | 'on' | 'error' | 'denied'
 
-export function usePushRegistration(email?: string) {
+function savedRegistration(account: string, enabled?: boolean): boolean {
+  const key = account + ':push-confirmed'
+  try {
+    if (enabled === true) localStorage.setItem(key, 'yes')
+    if (enabled === false) localStorage.removeItem(key)
+    return localStorage.getItem(key) === 'yes'
+  } catch { return false }
+}
+
+export function usePushRegistration(account: string, email?: string) {
   const iosBrowser = isAppleMobile() && !isInstalledApp()
   const available = supported() && Boolean(key)
-  const [state, setState] = useState<PushState>(() =>
-    email && available && !iosBrowser && Notification.permission === 'granted' ? 'checking' : 'off')
+  const confirmed = useRef(Boolean(available && !iosBrowser && Notification.permission !== 'denied' && savedRegistration(account)))
+  const [state, setState] = useState<PushState>(() => confirmed.current ? 'on'
+    : email && available && !iosBrowser && Notification.permission === 'granted' ? 'checking' : 'off')
   const [error, setError] = useState('')
   const worker = useRef<ServiceWorkerRegistration | null>(null)
   const active = useRef(false)
   const running = useRef(false)
   const lastSuccess = useRef(0)
+
+  function updateRegistration(enabled: boolean) {
+    confirmed.current = enabled
+    savedRegistration(account, enabled)
+  }
 
   async function run(mode: 'check' | 'enable' | 'disable') {
     if (running.current || !email || !available || iosBrowser) return
@@ -119,11 +135,12 @@ export function usePushRegistration(email?: string) {
     try {
       if (mode === 'disable') {
         await disconnectPush()
+        updateRegistration(false)
         lastSuccess.current = 0
         if (active.current) setState('off')
         return
       }
-      if (Notification.permission === 'denied') { setState('denied'); return }
+      if (Notification.permission === 'denied') { updateRegistration(false); setState('denied'); return }
       const connect = mode === 'enable' && state === 'connect' && samsung()
       let sub: PushSubscription | null | undefined
       if (connect) {
@@ -136,11 +153,13 @@ export function usePushRegistration(email?: string) {
           const permission = await requestBrowserPermission()
           if (permission !== 'granted') { setState(permission === 'denied' ? 'denied' : 'off'); return }
         } else if (Notification.permission !== 'granted' && !samsung()) {
+          updateRegistration(false)
           setState('off')
           return
         }
         if (!active.current || String(Notification.permission) === 'denied') { setState('denied'); return }
         sub = await subscription()
+        if (sub === undefined && mode === 'check' && confirmed.current) return
         if (!sub && mode === 'enable') {
           const ready = await within(navigator.serviceWorker.ready, 'LOAM is still preparing notifications. Try again shortly.', 6000)
           if (!active.current) return
@@ -149,13 +168,14 @@ export function usePushRegistration(email?: string) {
         }
       }
       if (!active.current) return
-      if (!sub) { setState('off'); return }
+      if (!sub) { updateRegistration(false); setState('off'); return }
       if (mode === 'enable') setState('registering')
       await register(sub)
       lastSuccess.current = Date.now()
-      if (active.current) setState('on')
+      if (active.current) { updateRegistration(true); setState('on') }
     } catch (failure) {
       if (active.current) {
+        if (mode === 'check' && confirmed.current) return
         setError(failure instanceof Error ? failure.message : 'Could not enable notifications. Try again.')
         setState(failure instanceof UnansweredPermission ? 'connect' : 'error')
       }
@@ -176,7 +196,7 @@ export function usePushRegistration(email?: string) {
       document.removeEventListener('visibilitychange', restore)
       window.removeEventListener('online', restore)
     }
-  }, [email, available, iosBrowser])
+  }, [account, email, available, iosBrowser])
 
   return {state, error, available, iosBrowser, toggle: () => run(state === 'on' ? 'disable' : 'enable')}
 }
@@ -189,6 +209,20 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   onEnabled?:()=>void
 }) {
   const push = useContext(PushRegistrationContext)
+  const [testStatus, setTestStatus] = useState('')
+  async function testNotification() {
+    setTestStatus('Asking Samsung Internet to show a test…')
+    try {
+      const registration = await within(navigator.serviceWorker.ready, 'Notification worker unavailable.', 4000)
+      await within(registration.showNotification('LOAM notification test', {
+        body: 'Samsung Internet can display notifications from LOAM.',
+        tag: 'loam-local-notification-test',
+      }), 'The browser did not finish showing the test.', 4000)
+      setTestStatus('Samsung Internet accepted the test. Check for “LOAM notification test” in your notification panel.')
+    } catch {
+      setTestStatus('Samsung Internet could not show the test notification. Check whether Android allows notifications for Samsung Internet and LOAM.')
+    }
+  }
   const enabled = push?.state === 'on'
   useEffect(() => {
     if (enabled) onEnabled?.()
@@ -208,5 +242,9 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
         {enabled ? 'Turn off notifications on this device' : push.state === 'connect' ? 'Connect push' : push.state === 'error' ? 'Try again' : 'Enable notifications'}
       </button>}
     {(push.state === 'error' || push.state === 'connect') && <p role="alert">{push.error}</p>}
+    {enabled && manage && samsung() && <>
+      <button type="button" className="loam-inverse-button" onClick={() => void testNotification()}>Test notification on this device</button>
+      {testStatus && <p role="status">{testStatus}</p>}
+    </>}
   </section>
 }

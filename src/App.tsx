@@ -429,7 +429,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
   const now = useReminderClock()
   const reminders = useMemo(() => activeIdeas.flatMap(remindersFor).sort((a,b) => a.at - b.at), [activeIdeas])
   const due = reminders.some(alert => alert.at <= now)
-  const pushRegistration = usePushRegistration(email)
+  const pushRegistration = usePushRegistration(prefix, email)
   const [offerAlerts, setOfferAlerts] = useState(false)
   const closeNotificationOffer = useCallback(() => {
     setOfferAlerts(false)
@@ -681,7 +681,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
     try {
       if (sync.enabled && !await sync.retry() && !window.confirm('Sync is incomplete. Sign out anyway? Recent changes may only be available in this browser.')) return
       await disconnectPush()
-      try { localStorage.removeItem('loam-alert-offer:' + prefix) } catch { /* Storage unavailable */ }
+      try {
+        localStorage.removeItem('loam-alert-offer:' + prefix)
+        localStorage.removeItem(prefix + ':push-confirmed')
+      } catch { /* Storage unavailable */ }
       if (!await onExit(switchAccount)) throw Error('Sign-out failed')
     } finally {
       signingOut.current = false
@@ -734,12 +737,12 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       {/* Main Screen Content */}
       {offerAlerts && !selectedIdea && <Modal label="Publishing reminders" className="loam-modal" onClose={closeNotificationOffer}>
         <h2>Publishing reminders</h2>
-        <ReminderControls signedIn={!!email} onEnabled={closeNotificationOffer} />
+        <ReminderControls signedIn={!!email || offlineAccount} onEnabled={closeNotificationOffer} />
         <button type="button" className="loam-action-chip" onClick={closeNotificationOffer}>Close</button>
       </Modal>}
       {remindersOpen && <Modal label="Reminders" className="loam-modal loam-reminder-dialog" onClose={() => setRemindersOpen(false)}>
         <div className="loam-screen-header"><h2>Reminders</h2><button type="button" className="loam-icon-button" aria-label="Close reminders" onClick={() => setRemindersOpen(false)}><Icon name="close" /></button></div>
-        <ReminderControls signedIn={!!email} />
+        <ReminderControls signedIn={!!email || offlineAccount} />
         {(offlineAccount || (sync.enabled && sync.state !== 'synced')) &&
           <p className="loam-muted" role="status">Push reminders use the last synced schedule. LOAM will sync pending changes automatically.</p>}
         {!reminders.length && <p>No reminders yet. Schedule a release to add one.</p>}
