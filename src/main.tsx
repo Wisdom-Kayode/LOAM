@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { prepareSpeechAfterInteraction } from './lib/speechModel'
 import { reportFailure } from './lib/recovery'
+import { keepFocusedFieldVisible } from './lib/keyboardViewport'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -19,6 +20,7 @@ function analyticsUrl(url: string) {
 }
 
 if (import.meta.env.PROD) prepareSpeechAfterInteraction()
+keepFocusedFieldVisible()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   let registering = false

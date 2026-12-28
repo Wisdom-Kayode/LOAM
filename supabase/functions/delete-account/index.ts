@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
+import { requestHasBody } from '../_shared/request-fields.ts'
 
 Deno.serve(async (request) => {
   const origin = request.headers.get('origin')
@@ -17,6 +18,7 @@ Deno.serve(async (request) => {
   }
   if (request.method === 'OPTIONS') return reply(204)
   if (request.method !== 'DELETE') return reply(405)
+  if (await requestHasBody(request).catch(() => true)) return reply(400)
 
   const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!token) return reply(401)

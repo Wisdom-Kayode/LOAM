@@ -20,11 +20,12 @@ const steps: [string, string, string, AssistantState][] = [
   ['Settings', '[aria-label="Open Settings"]', "You can make LOAM feel more like you in Settings. That's it. Let's create something!", 'success'],
 ]
 
-export function StudioTour({ step, move, exit, onSaveName }: {
+export function StudioTour({ step, move, exit, onSaveName, nameDraftKey }: {
   step: number
   move: (step: number) => void
   exit: (finished: boolean) => void
   onSaveName?: (name: string) => Promise<void>
+  nameDraftKey: string
 }) {
   const [title, selector, text, expression] = steps[step]
   const dialog = useRef<HTMLDialogElement>(null)
@@ -107,7 +108,7 @@ export function StudioTour({ step, move, exit, onSaveName }: {
         <button type="button" onClick={() => exit(false)}>Skip</button>
       </header>
       <p aria-live="polite">{waiting ? missing ? 'This area is unavailable. You can continue or replay the tour in Settings.' : 'Opening this part of your studio…' : text}</p>
-      {step === 0 && onSaveName && <ProfileNameForm name="" onSave={onSaveName} />}
+      {step === 0 && onSaveName && <ProfileNameForm name="" draftKey={nameDraftKey} onSave={onSaveName} />}
       <footer>
         {step > 0 && <button type="button" onClick={() => move(step - 1)}>Back</button>}
         <button type="button" className="loam-primary-button" disabled={waiting && !missing}

@@ -1,11 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
-import { z } from 'npm:zod@3.25.76'
+import { assistantInput } from '../_shared/request-fields.ts'
 import { ANTHROPIC_VERSION, features, models, costMicroUsd } from '../_shared/ai-config.ts'
 
-const schema = z.object({
-  feature: z.enum(['brainstorm', 'script']),
-  input: z.string().max(4000).transform((value) => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim()).pipe(z.string().min(1)),
-}).strict()
 const env = (name: string) => Deno.env.get(name) ?? ''
 
 Deno.serve(async (request) => {
@@ -77,10 +73,10 @@ Deno.serve(async (request) => {
     } catch {
       return reply(400, { message: 'Invalid JSON.' })
     }
-    const parsed = schema.safeParse(body)
-    if (!parsed.success) return reply(400, { message: 'Invalid feature or input.' })
+    const parsed = assistantInput(body)
+    if (!parsed) return reply(400, { message: 'Invalid feature or input.' })
 
-    const { feature, input } = parsed.data
+    const { feature, input } = parsed
     const config = features[feature]
     const escaped = input.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const upstreamBody = JSON.stringify({

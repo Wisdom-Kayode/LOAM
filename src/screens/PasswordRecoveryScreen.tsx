@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { LoamLogo } from '../components/LoamLogo'
 import { supabase } from '../lib/supabase'
 
 export function PasswordRecoveryScreen({ dark, onFinish }: { dark: boolean; onFinish: () => void }) {
   const [pending, setPending] = useState(false)
+  const saving = useRef(false)
   const [error, setError] = useState('')
 
   return (
@@ -13,8 +14,9 @@ export function PasswordRecoveryScreen({ dark, onFinish }: { dark: boolean; onFi
         <h1>Choose a new password</h1>
         <form onSubmit={async (event) => {
           event.preventDefault()
-          if (!supabase || pending) return
+          if (!supabase || saving.current) return
           const password = String(new FormData(event.currentTarget).get('password'))
+          saving.current = true
           setPending(true)
           setError('')
           try {
@@ -24,6 +26,7 @@ export function PasswordRecoveryScreen({ dark, onFinish }: { dark: boolean; onFi
           } catch {
             setError('Could not update your password. Try a different password or request a new reset link.')
           } finally {
+            saving.current = false
             setPending(false)
           }
         }}>

@@ -5,6 +5,7 @@ import { InstallLoam } from '../components/InstallLoam'
 import { ProfileNameForm } from '../components/ProfileNameForm'
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
+import { useFormDraft } from '../lib/useFormDraft'
 import type {
 AccentChoice,
 Profile
@@ -14,6 +15,7 @@ Profile
 export function SettingsScreen({
   onReplay,
   onSaveName,
+  draftPrefix,
   profile,
   setProfile,
   email,
@@ -23,6 +25,7 @@ export function SettingsScreen({
 }: {
   onReplay: () => void
   onSaveName: (name: string) => Promise<void>
+  draftPrefix: string
   profile: Profile
   setProfile: React.Dispatch<React.SetStateAction<Profile>>
   email?: string
@@ -32,13 +35,14 @@ export function SettingsScreen({
 }) {
   const [keptAppearance, setKeptAppearance] = useState(() => ({ themeMode: profile.themeMode, dark: profile.dark, accent: profile.accent }))
   const appearanceChanged = keptAppearance.themeMode !== profile.themeMode || keptAppearance.accent !== profile.accent
-  const [newTopic, setNewTopic] = useState('')
+  const topicDraft = useFormDraft(draftPrefix + ':topic-draft', '')
+  const newTopic = topicDraft.value
   const topics = (profile.topics ?? '').split(',').map((topic) => topic.trim()).filter(Boolean)
   const addTopic = () => {
     const topic = newTopic.trim().replace(/,/g, ' ').slice(0, 60)
     if (!topic || topics.some((existing) => existing.toLocaleLowerCase() === topic.toLocaleLowerCase())) return
     setProfile((current) => ({ ...current, topics: [...topics, topic].join(', ') }))
-    setNewTopic('')
+    topicDraft.finish('')
   }
   const accents: { id: AccentChoice; label: string; swatchClass: string }[] = [
     { id: 'sage', label: 'Fern', swatchClass: 'bg-[#38734e]' },
@@ -65,7 +69,7 @@ export function SettingsScreen({
 
       <section className="loam-tile grid gap-3">
         <h2 className="text-title-md">Your profile</h2>
-        <ProfileNameForm name={profile.name} onSave={onSaveName} />
+        <ProfileNameForm name={profile.name} draftKey={draftPrefix + ':name-draft'} onSave={onSaveName} />
         <label className="loam-compact-field">AI helper name
           <input type="text" maxLength={60} value={profile.customAiName ?? ''} placeholder="Studio AI"
             onChange={(event) => setProfile((current) => ({ ...current, customAiName: event.target.value }))} />
@@ -125,7 +129,7 @@ export function SettingsScreen({
         <WeeklyGoalStepper value={profile.weeklyGoal} onChange={(weeklyGoal) => setProfile((current) => ({ ...current, weeklyGoal }))} />
         <div className="loam-topic-editor"><label htmlFor="new-topic">Content topics</label>
         <div className="loam-topic-chips">{topics.map((topic) => <span className="loam-topic-chip" key={topic}>{topic}<button type="button" aria-label={`Remove topic ${topic}`} onClick={() => setProfile((current) => ({ ...current, topics: topics.filter((value) => value !== topic).join(', ') }))}><Icon name="close" /></button></span>)}</div>
-        <div className="loam-topic-add"><input id="new-topic" value={newTopic} maxLength={60} placeholder="Add a topic" onChange={(event) => setNewTopic(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTopic() } }} /><button type="button" className="loam-icon-button" aria-label="Add topic" disabled={!newTopic.trim()} onClick={addTopic}><Icon name="add" /></button></div>
+        <div className="loam-topic-add"><input id="new-topic" value={newTopic} maxLength={60} placeholder="Add a topic" onChange={(event) => topicDraft.edit(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTopic() } }} /><button type="button" className="loam-icon-button" aria-label="Add topic" disabled={!newTopic.trim()} onClick={addTopic}><Icon name="add" /></button></div>
         </div>
       </section>
       <section className="loam-tile rhythm-card">

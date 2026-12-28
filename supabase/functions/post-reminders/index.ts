@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
 import webpush from 'npm:web-push@3.6.7'
+import { reminderInput } from '../_shared/request-fields.ts'
 
 const config:Record<string,string> = {PUSH_CONTACT:'https://loam-pearl.vercel.app'}
 const env = (name:string) => config[name] || Deno.env.get(name) || ''
@@ -80,16 +81,16 @@ Deno.serve(async req=>{
     if(!token) return reply(401)
     const {data:{user},error}=await admin.auth.getUser(token)
     if(error || !user) return reply(401)
-    const {subscription,zone,remove}=await req.json()
-    if(typeof remove==='string'){
-      const {error}=await admin.from('loam_devices').delete().eq('owner_id',user.id).eq('endpoint',remove)
+    const input = reminderInput(await req.json())
+    if (!input) return reply(400)
+    if (input.kind === 'remove') {
+      const {error}=await admin.from('loam_devices').delete().eq('owner_id',user.id).eq('endpoint',input.endpoint)
       return reply(error?503:200)
     }
     await loadConfig()
     if(!env('PUSH_PUBLIC_KEY') || !env('PUSH_PRIVATE_KEY') || !env('PUSH_CONTACT') || !env('REMINDER_CRON_SECRET')) return reply(503)
-    const {endpoint,keys}=subscription??{}
-    if(typeof endpoint!=='string' || endpoint.length>1500 || !endpointOK(endpoint) ||
-      !/^[\w-]{87}$/.test(keys?.p256dh) || !/^[\w-]{22}$/.test(keys?.auth) || typeof zone!=='string') return reply(400)
+    const {endpoint,keys,zone}=input
+    if (!endpointOK(endpoint)) return reply(400)
     new Intl.DateTimeFormat('en',{timeZone:zone})
     const result=await admin.from('loam_devices').upsert({
       owner_id:user.id,endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh},zone

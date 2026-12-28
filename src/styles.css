@@ -700,6 +700,28 @@
   color: var(--fg);
 }
 .loam-modal::backdrop { background: #111b2590; }
+.loam-studio :where(p, div)[role="alert"]:not(.loam-recovery),
+.loam-entry :where(p, div)[role="alert"]:not(.loam-recovery) {
+  padding: .65rem .8rem;
+  border: 1px solid var(--loam-line);
+  border-inline-start: 3px solid var(--on-surface-variant);
+  border-radius: 12px;
+  background: var(--surface-lowest);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+html[data-keyboard-visible] .loam-modal[open]:not([data-preview]) {
+  max-height: calc(var(--loam-visible-height) - 24px);
+  bottom: var(--loam-keyboard-inset);
+  scroll-padding-block: 5rem 1rem;
+}
+html[data-keyboard-visible] .loam-assistant-sheet[open] {
+  bottom: var(--loam-keyboard-inset);
+  max-height: var(--loam-visible-height);
+}
+html[data-keyboard-visible] .loam-entry {
+  padding-bottom: calc(var(--loam-keyboard-inset) + 1rem);
+}
 .loam-drawer { width: min(100% - 24px, 620px); padding: 0; }
 .loam-drawer header { position: sticky; top: 0; z-index: 1; background: var(--surface-lowest); }
 .loam-field { width: 100%; border: 1px solid var(--loam-line); border-radius: 8px; padding: 10px 12px; background: var(--surface); }

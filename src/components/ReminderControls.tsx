@@ -7,17 +7,19 @@ const key = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY
 const useRegistrationRelay = import.meta.env.PROD &&
   import.meta.env.VITE_SUPABASE_URL === 'https://cusstwxaugsfixmrwcve.supabase.co'
 
+class NotificationFeedback extends Error {}
+
 async function within<T>(request: Promise<T>, message: string, ms = 12000) {
   let timer: number | undefined
   try {
     return await Promise.race([request, new Promise<never>((_, reject) => {
-      timer = window.setTimeout(() => reject(new Error(message)), ms)
+      timer = window.setTimeout(() => reject(new NotificationFeedback(message)), ms)
     })])
   } finally { window.clearTimeout(timer) }
 }
 
 const samsung = () => /SamsungBrowser/i.test(navigator.userAgent)
-class UnansweredPermission extends Error {}
+class UnansweredPermission extends NotificationFeedback {}
 
 function pushOptions() {
   // Pass the public VAPID key as bytes for browsers without string-key support.
@@ -54,7 +56,7 @@ async function requestBrowserPermission() {
     const promptResult = prompt.then(async result =>
       result === 'default' && await existingPushPermission ? 'granted' : result)
     const permission = await within(Promise.race([promptResult, permissionChange, pushGrant]), message, samsung() ? 5000 : 12000)
-    if (permission === 'default') throw new Error(message)
+    if (permission === 'default') throw new NotificationFeedback(message)
     return permission
   }
   catch (error) {
@@ -75,27 +77,27 @@ async function register(sub: PushSubscription) {
   if (useRegistrationRelay) {
     const session = await within(Promise.resolve(supabase?.auth.getSession()), 'LOAM could not restore your sign-in for notifications.', 5000)
     const token = session?.data.session?.access_token
-    if (!token) throw new Error('Sign in to LOAM to finish enabling notifications.')
+    if (!token) throw new NotificationFeedback('Sign in to LOAM to finish enabling notifications.')
     const response = await fetch('/api/push-registration', {
       method: 'POST', cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(8000),
       headers:{'Content-Type':'application/json', authorization:'Bearer ' + token, apikey:import.meta.env.VITE_SUPABASE_ANON_KEY},
       body:JSON.stringify(body),
-    }).catch(() => { throw new Error(message) })
-    if (!response.ok || !(await response.json()).registered) throw new Error(message)
+    }).catch(() => { throw new NotificationFeedback(message) })
+    if (!response.ok || !(await response.json()).registered) throw new NotificationFeedback(message)
     return
   }
   const result = await within(Promise.resolve(supabase?.functions.invoke('post-reminders', {
     body,
     timeout: 10000,
   })), message)
-  if (!result?.data?.registered || result.error) throw new Error(message)
+  if (!result?.data?.registered || result.error) throw new NotificationFeedback(message)
 }
 
 export async function disconnectPush() {
   if (!supported()) return
   const sub = await subscription().catch(() => null)
   if (!sub) return
-  if (!await within(sub.unsubscribe(), 'The browser did not finish turning notifications off.')) throw new Error('Could not unsubscribe this device.')
+  if (!await within(sub.unsubscribe(), 'The browser did not finish turning notifications off.')) throw new NotificationFeedback('Could not unsubscribe this device.')
   await within(Promise.resolve(supabase?.functions.invoke('post-reminders', {body: {remove: sub.endpoint}, timeout: 8000})),
     'LOAM did not confirm removal.', 9000).catch(() => {})
 }
@@ -176,7 +178,7 @@ export function usePushRegistration(account: string, email?: string) {
     } catch (failure) {
       if (active.current) {
         if (mode === 'check' && confirmed.current) return
-        setError(failure instanceof Error ? failure.message : 'Could not enable notifications. Try again.')
+        setError(failure instanceof NotificationFeedback ? failure.message : 'Could not change notification settings. Check your connection and try again.')
         setState(failure instanceof UnansweredPermission ? 'connect' : 'error')
       }
     } finally { running.current = false }

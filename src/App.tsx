@@ -791,6 +791,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           />
         ) : showSettings ? (
           <SettingsScreen
+            draftPrefix={prefix}
             onReplay={() => { setReplay(true); setTour(0) }}
             email={email}
             onSaveName={saveName}
@@ -837,6 +838,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
 
             {activeTab === 'calendar' && (
               <CalendarScreen
+                draftPrefix={prefix}
                 onCapture={() => openNewIdeaModal()}
                 ideas={activeIdeas}
                 onSelectIdea={setSelectedIdea}
@@ -972,7 +974,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
         />
       </Suspense></ErrorBoundary>)}
       {tour !== null && <StudioTour key={tour} step={tour} move={setTour} exit={exitTour}
-        onSaveName={profile.name ? undefined : saveName} />}
+        nameDraftKey={prefix + ':name-draft'} onSaveName={profile.name ? undefined : saveName} />}
     </div>
     </PushRegistrationContext>
   )

@@ -589,9 +589,18 @@ export function IdeaDrawer({
     </Modal>
     {confirmDiscard && <Modal label="Discard changes?" className="loam-modal loam-discard-modal" onClose={() => setConfirmDiscard(false)}>
       <h2>Discard changes?</h2>
-      <p className="loam-muted">Your edits in this window will be lost.</p>
+      <p className="loam-muted">Keep a draft to continue later, or discard these edits.</p>
       <div className="loam-confirm-actions">
         <button type="button" autoFocus className="loam-inverse-button" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+        <button type="button" className="loam-primary-button" onClick={() => {
+          try {
+            writeVerified(storageKey, JSON.stringify(latestDraft.current))
+            onClose()
+          } catch {
+            setConfirmDiscard(false)
+            setDraftPersistence('Could not keep this draft. Copy your changes before leaving.')
+          }
+        }}>Keep draft and close</button>
         <button type="button" className="loam-destructive-button" onClick={discardDraft}>Discard changes</button>
       </div>
     </Modal>}

@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Mail, LockKeyhole, UserRound } from 'lucide-react'
 import { AssistantAvatar } from './components/AssistantAvatar'
 import { Icon } from './components/Icon'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoamLogo } from './components/LoamLogo'
 import { Turnstile } from './components/Turnstile'
 import { contactEmail, turnstileSiteKey } from './lib/publicConfig'
@@ -18,6 +18,10 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   const [welcome, setWelcome] = useState(() => { try { const entry = new URLSearchParams(window.location.search).get('entry'); return entry ? entry === 'welcome' : localStorage.getItem('loam-welcomed') !== 'true' } catch { return true } })
   const [showPassword, setShowPassword] = useState(false)
   const [emailValue, setEmailValue] = useState('')
+  const [displayNameValue, setDisplayNameValue] = useState('')
+  const [passwords, setPasswords] = useState({ 'sign-in': '', create: '' })
+  const authInFlight = useRef(false)
+  const googleInFlight = useRef(false)
   const [googleStatus, setGoogleStatus] = useState<'checking' | 'enabled' | 'unavailable' | 'failed'>(() => supabase ? 'checking' : 'unavailable')
   const [openingGoogle, setOpeningGoogle] = useState(false)
   const [googleMessage, setGoogleMessage] = useState('')
@@ -67,6 +71,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   }
   useEffect(() => {
     function resetOpening() {
+      googleInFlight.current = false
       setOpeningGoogle(false)
     }
     const events = ['pageshow', 'pagehide', 'focus']
@@ -80,6 +85,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   useEffect(() => {
     if (!openingGoogle) return
     const timer = window.setTimeout(() => {
+      googleInFlight.current = false
       setOpeningGoogle(false)
       setGoogleMessage('If Google didn’t open, try again or open LOAM in Chrome or Safari.')
     }, 10000)
@@ -87,12 +93,13 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
   }, [openingGoogle])
 
   const googleSignIn = (event: React.FormEvent<HTMLFormElement>) => {
-    if (pending || !navigator.onLine) {
+    if (authInFlight.current || googleInFlight.current || !navigator.onLine) {
       event.preventDefault()
       if (!navigator.onLine) setGoogleMessage('You’re offline. Reconnect and tap Continue with Google again.')
       return
     }
     setGoogleMessage('')
+    googleInFlight.current = true
     setOpeningGoogle(true)
   }
   const googleForm = !reset && supabase && googleStatus !== 'unavailable' && <>{!create && <div className="loam-auth-divider"><span />or continue with<span /></div>}
@@ -125,7 +132,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
       {create && googleForm && <div className="loam-auth-divider"><span />or sign up with email<span /></div>}
       <form onSubmit={async (event) => {
             event.preventDefault()
-            if (pending || (turnstileSiteKey && !captchaToken)) return
+            if (authInFlight.current || googleInFlight.current || (turnstileSiteKey && !captchaToken)) return
             if (!supabase) { setMessage('Account access has not been configured for this installation. Login and password reset are unavailable until setup is complete.'); return }
             const values = new FormData(event.currentTarget)
             const email = String(values.get('email')).trim()
@@ -135,6 +142,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
               setMessage('Enter a display name between 1 and 60 characters.')
               return
             }
+            authInFlight.current = true
             setPending(true)
             setMessage('')
             setMessageSuccess(false)
@@ -158,6 +166,7 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
                   window.dispatchEvent(new CustomEvent('loam-registration', { detail: data.user.id }))
                 }
                 if (!data.session) { setMessageSuccess(true); setMessage('Check your email for a confirmation link.') }
+                setPasswords(current => ({ ...current, create: '' }))
               } else {
                 const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } })
                 if (error) throw error
@@ -171,14 +180,15 @@ export function StudioEntry({ dark, onToggleTheme, onOverview, onResumeLocal }: 
                     : 'The email service has temporarily paused sending. Please try again later.')
                 : rateLimited ? 'Too many attempts. Please wait a moment and try again.' : !navigator.onLine ? 'You are offline. Reconnect, then try again.' : !reset && !create && code === 'email_not_confirmed' ? 'Confirm your email before logging in. Open the confirmation email from LOAM, then return here.' : reset ? 'The email service could not send your reset link. Please try again later. Your internet connection may be working normally.' : create ? 'Could not create your account. Check your details and try again.' : code === 'invalid_credentials' ? 'The email or password is incorrect. Check your details, or use Forgot password to choose a new password.' : 'Could not connect to your account. Please try again.')
             } finally {
+              authInFlight.current = false
               setPending(false)
               setCaptchaToken('')
               setChallenge((value) => value + 1)
             }
           }}>
-        {create && <label className="loam-auth-field"><UserRound aria-hidden="true" size={20} /><span className="loam-sr-only">Display name</span><input name="displayName" aria-label="Display name" placeholder="Full name" autoComplete="nickname" maxLength={60} required pattern=".*\S.*" disabled={pending} /></label>}
+        {create && <label className="loam-auth-field"><UserRound aria-hidden="true" size={20} /><span className="loam-sr-only">Display name</span><input name="displayName" aria-label="Display name" placeholder="Full name" autoComplete="nickname" value={displayNameValue} onChange={event => setDisplayNameValue(event.target.value)} maxLength={60} required pattern=".*\S.*" disabled={pending} /></label>}
         <label className="loam-auth-field"><Mail aria-hidden="true" size={20} /><span className="loam-sr-only">Email address</span><input name="email" aria-label="Email address" aria-invalid={Boolean(message && !messageSuccess)} aria-describedby={message ? 'auth-feedback' : undefined} placeholder="Enter Email Address" value={emailValue} onChange={(event) => setEmailValue(event.target.value)} type="email" autoComplete="email" required disabled={pending} /></label>
-        {!reset && <label className="loam-auth-field"><LockKeyhole aria-hidden="true" size={20} /><span className="loam-sr-only">Password</span><input name="password" aria-label="Password" aria-invalid={Boolean(message && !messageSuccess)} aria-describedby={message ? 'auth-feedback' : undefined} placeholder="Enter Password" type={showPassword ? 'text' : 'password'} minLength={create ? 10 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required disabled={pending} /><button type="button" className="loam-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <Eye size={20} /> : <EyeOff size={20} />}</button></label>}
+        {!reset && <label className="loam-auth-field"><LockKeyhole aria-hidden="true" size={20} /><span className="loam-sr-only">Password</span><input name="password" aria-label="Password" aria-invalid={Boolean(message && !messageSuccess)} aria-describedby={message ? 'auth-feedback' : undefined} placeholder="Enter Password" value={passwords[create ? 'create' : 'sign-in']} onChange={event => { const value = event.target.value; setPasswords(current => ({ ...current, [create ? 'create' : 'sign-in']: value })) }} type={showPassword ? 'text' : 'password'} minLength={create ? 10 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required disabled={pending} /><button type="button" className="loam-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <Eye size={20} /> : <EyeOff size={20} />}</button></label>}
         {message && <p id="auth-feedback" className={messageSuccess ? 'loam-auth-feedback is-success' : 'loam-auth-feedback is-error'} role={messageSuccess ? 'status' : 'alert'}>{message}</p>}
         {!reset && !create && <button type="button" className="loam-auth-forgot" disabled={pending} onClick={() => navigate('reset')}>Forgot password?</button>}
         {turnstileSiteKey && <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setCaptchaToken} onUnavailable={captchaUnavailable} />}

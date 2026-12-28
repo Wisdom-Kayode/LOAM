@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
+import { requestHasBody } from '../_shared/request-fields.ts'
 
 const origin = 'https://loam-pearl.vercel.app'
 const cookie = '__Host-loam-home-screen'
@@ -22,6 +23,7 @@ Deno.serve(async request => {
   }
   if (request.headers.get('origin') !== origin) return reply(403)
   if (request.method !== 'POST' && request.method !== 'DELETE') return reply(405)
+  if (await requestHasBody(request).catch(() => true)) return reply(400)
 
   const value = request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-loam-home-screen=([a-f0-9]{64})(?:;|$)/)?.[1]
   const bearer = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]

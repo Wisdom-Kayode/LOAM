@@ -9,10 +9,11 @@ import { getEventUrgency, getUrgencyBadge, localDate } from '../lib/planning'
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function CalendarScreen({
-  ideas, onCapture, onSelectIdea, onScheduleIdea, onSwipeComplete, onSwipeDelete,
+  ideas, draftPrefix, onCapture, onSelectIdea, onScheduleIdea, onSwipeComplete, onSwipeDelete,
 }: {
   onCapture: () => void
   ideas: Idea[]
+  draftPrefix: string
   onSelectIdea: (idea: Idea) => void
   onScheduleIdea: (date: string, ideaOrNew: ScheduledPost) => void
   onSwipeComplete: (id: string) => void
@@ -84,7 +85,7 @@ export function CalendarScreen({
           )
         })}
       </section>
-      {selectedDate && <PlanDateModal date={selectedDate} ideas={ideas} onClose={() => setSelectedDate(undefined)}
+      {selectedDate && <PlanDateModal date={selectedDate} ideas={ideas} draftKey={draftPrefix + ':release-draft:' + selectedDate} onClose={() => setSelectedDate(undefined)}
         onScheduleIdea={(selected) => {
           onScheduleIdea(selectedDate, selected)
           setSelectedDate(undefined)
