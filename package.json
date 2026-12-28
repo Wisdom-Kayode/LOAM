@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@huggingface/transformers": "3.8.1",
     "@supabase/supabase-js": "2.108.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",

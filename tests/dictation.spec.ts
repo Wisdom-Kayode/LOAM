@@ -6,6 +6,7 @@ test('dictation recovers from denial, previews interim text and saves the final 
     localStorage.setItem('loam-v1:tour','completed')
     let attempt=0
     const api=window as any
+    api.MediaRecorder=undefined
     api.SpeechRecognition=undefined
     api.webkitSpeechRecognition=class {
       onstart!:()=>void
@@ -42,6 +43,7 @@ test('Android continues after a productive pause and stays stopped after a tap',
     localStorage.setItem('loam-v1:local-open','true')
     Object.defineProperty(navigator,'userAgent',{value:'Android'})
     const api=window as any
+    api.MediaRecorder=undefined
     api.starts=0
     api.SpeechRecognition=class {
       onstart!:()=>void
@@ -72,6 +74,7 @@ test('Browser recognition starts on the first tap, survives silence and cancels 
     Object.defineProperty(navigator,'userAgent',{value:'Android'})
     Object.defineProperty(navigator,'standalone',{value:true})
     const api=window as any
+    api.MediaRecorder=undefined
     api.starts=0
     api.SpeechRecognition=undefined
     api.webkitSpeechRecognition=class {

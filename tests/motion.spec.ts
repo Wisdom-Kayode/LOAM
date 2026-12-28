@@ -155,6 +155,7 @@ test('browser MediaRecorder captures synthetic audio and speech events populate 
     page.on('pageerror',e=>errors.push(e.name))
     await page.addInitScript(()=>{
       localStorage.setItem('loam-v1:local-open','true')
+      Object.defineProperty(window,'OfflineAudioContext',{value:undefined})
       Object.defineProperty(window,'SpeechRecognition',{value:class {
         onstart?:()=>void
         onresult?:(event:unknown)=>void

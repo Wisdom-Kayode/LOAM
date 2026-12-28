@@ -39,6 +39,7 @@ try{
  Object.defineProperty(window,'SpeechRecognition',{value:class {start(){throw new Error('iPhone must bypass native speech')}}})
  window.micRequests=0
  Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined})
+ Object.defineProperty(window,'MediaRecorder',{value:undefined})
  const simulated=!window.AudioContext
  if(simulated){
    window.AudioContext=class {

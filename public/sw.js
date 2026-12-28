@@ -3,7 +3,8 @@ const cachePrefix = 'loam-offline-' + self.registration.scope + '|'
 const cacheName = cachePrefix + '/* version */'
 
 const core = /* core */ []
-const optionalSpeech = files.filter(file => file.startsWith('./assets/vosk-'))
+const optionalSpeech = files.filter(file => file.startsWith('./assets/vosk-') ||
+  file.startsWith('./assets/whisper.worker-') || file.startsWith('./assets/ort-wasm-'))
 const extras = files.filter(file => !core.includes(file) && !optionalSpeech.includes(file))
 
 async function store(cache, file) {

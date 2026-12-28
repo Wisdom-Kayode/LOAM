@@ -1,5 +1,6 @@
 import { isAppleMobile } from './displayMode'
 import { localSpeech } from './localSpeech'
+import { recordedDictation } from './recordedDictation'
 import { useEffect, useRef, useState } from 'react'
 
 type Result = { isFinal?: boolean; 0?: {transcript:string} }
@@ -29,9 +30,9 @@ export function useDictation(append:(text:string)=>void) {
   const [phase,setPhase]=useState<'idle'|'preparing'|'starting'|'listening'|'finishing'>('idle')
   const [preview,setPreview]=useState('')
   const [problem,setProblem]=useState('')
-  const session=useRef<{stop():void;cancel():void}|null>(null)
+  const session=useRef<{stop():void;cancel():void;keepListening?:boolean}|null>(null)
   useEffect(()=>{
-    const pause=()=>{ if(document.hidden) session.current?.stop() }
+    const pause=()=>{ if(document.hidden && !session.current?.keepListening) session.current?.stop() }
     document.addEventListener('visibilitychange',pause)
     return ()=>{
       document.removeEventListener('visibilitychange',pause)
@@ -66,6 +67,29 @@ export function useDictation(append:(text:string)=>void) {
   function toggle(resuming=false) {
     if(!resuming) shortEnds.current=0
     if(session.current){session.current.stop();return}
+    if (!resuming && navigator.onLine && typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+        typeof MediaRecorder !== 'undefined' && typeof OfflineAudioContext !== 'undefined') {
+      setProblem('')
+      setPreview('')
+      setPhase('starting')
+      const recording = recordedDictation({
+        listening: () => setPhase('listening'),
+        progress: message => { setPreview(message); setPhase('finishing') },
+        finished: (text, message) => {
+          session.current = null
+          if (text) append(text)
+          setPhase('idle')
+          setPreview('')
+          setProblem(message ?? '')
+        },
+      }, () => {
+        session.current = null
+        setPreview('')
+        startLocal()
+      })
+      session.current = { ...recording, keepListening: true }
+      return
+    }
     let local=false
     try{local=localStorage.getItem('loam-local-speech')==='1'}catch{ /* private mode */ }
     if(isAppleMobile() || !Speech || local || !navigator.onLine)return startLocal()

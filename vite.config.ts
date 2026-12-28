@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'LOAM_')
   return {
+    worker: { format: 'es' },
     define: {
       __LOAM_CONTACT_EMAIL__: JSON.stringify(env.LOAM_CONTACT_EMAIL || ''),
       __LOAM_TURNSTILE_SITE_KEY__: JSON.stringify(env.LOAM_TURNSTILE_SITE_KEY || ''),
