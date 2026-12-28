@@ -566,7 +566,6 @@
 .loam-amber { color: var(--loam-amber); }
 .loam-fire { color: #E54832; }
 .loam-theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.loam-theme-options [aria-pressed="true"] { outline: 2px solid var(--loam-amber); outline-offset: 2px; }
 .loam-settings-preview { display: grid; gap: 12px; }
 .loam-settings-preview .loam-inverse-button { justify-self: start; }
 .loam-chat-user { padding: 18px; max-width: min(100%, 320px); overflow-wrap: anywhere; }
@@ -653,7 +652,6 @@
 }
 .loam-splash { position: fixed; inset: 0; z-index: 50; width: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
 .loam-studio button, .loam-entry button, .loam-splash, .loam-today-details summary { cursor: pointer; }
-.loam-studio :focus-visible, .loam-entry :focus-visible, .loam-splash:focus-visible { outline: 2px solid var(--loam-focus); outline-offset: 3px; }
 
 @media (max-width: 359px) {
   .loam-navigation { gap: 4px; }
@@ -671,8 +669,6 @@
 .dark .loam-chat :is(.text-light-on-surface-variant, .text-light-primary) { color: var(--on-surface-variant); }
 .loam-today-details { margin-bottom: 8px; }
 
-.loam-overview :focus-visible { outline: 2px solid var(--loam-focus); outline-offset: 3px; }
-.loam-feature :focus-visible, .loam-navigation :focus-visible { outline-color: #fff0d4; }
 .loam-studio button:disabled, .loam-entry button:disabled { cursor: default; opacity: .55; }
 .dark .loam-switch[aria-checked="true"] span { background: #111b25; }
 .dark .loam-day[data-posted="true"], .dark .loam-rhythm button[aria-pressed="true"] { color: #111b25; }
@@ -858,11 +854,10 @@ html[data-keyboard-visible] .loam-entry {
 .loam-compact-field input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--loam-line); border-radius: 12px; background: var(--surface); color: var(--fg); }
 .loam-theme-options { width: min(100%,340px); background: var(--surface-variant); border-radius: 13px; padding: 4px; gap: 4px; }
 .loam-theme-options button { min-height: 38px; padding: 6px 12px; border-radius: 10px; background: transparent; font-size: .875rem; }
-.loam-theme-options button[aria-pressed="true"] { background: var(--surface-lowest); outline: none; box-shadow: 0 2px 6px #24354b15; }
+.loam-theme-options button[aria-pressed="true"] { background: var(--surface-lowest); box-shadow: 0 2px 6px #24354b15; }
 .loam-settings-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .loam-accent-options { display: flex; gap: 8px; }
 .loam-accent-option { width: 46px; min-height: 54px; display: grid; justify-items: center; align-content: center; gap: 3px; border-radius: 10px; font-size: .7rem; }
-.loam-accent-option[aria-pressed="true"] { background: var(--surface-variant); outline: 1px solid var(--loam-line); }
 .loam-topic-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .loam-topic-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--loam-line); border-radius: 12px; padding: 4px 8px 4px 12px; max-width: 100%; overflow-wrap: anywhere; }
 .loam-topic-chip button { min-width: 32px; min-height: 36px; display: grid; place-items: center; }
@@ -877,7 +872,6 @@ html[data-keyboard-visible] .loam-entry {
 .loam-accent-options { gap: 2px; flex-wrap: wrap; }
 .loam-accent-option { min-height: 40px; width: 40px; border-radius: 50%; }
 .loam-accent-option > span:last-child { display: none; }
-.loam-accent-option[aria-pressed="true"] { background: transparent; outline: none; }
 .loam-accent-option[aria-pressed="true"] > span:first-child { outline: 2px solid var(--fg); outline-offset: 3px; }
 .loam-topic-editor { display: grid; gap: 7px; }
 .loam-topic-editor .loam-topic-chips:empty { display: none; }
@@ -894,7 +888,7 @@ html[data-keyboard-visible] .loam-entry {
 .loam-connection-banner { background:var(--surface-variant); border:1px solid var(--loam-line); padding:10px 14px; border-radius:12px; font-size:.875rem; }
 .loam-tile, .loam-navigation button, .loam-primary-button, .loam-inverse-button { transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s; }
 button:disabled { opacity:.5; cursor:not-allowed; }
-:focus-visible { outline:2px solid var(--loam-focus); outline-offset:3px; }
+:focus-visible { outline:2px solid var(--on-surface-variant); outline-offset:3px; }
 .loam-modal[open] { animation:loam-sheet-in .25s ease-out; }
 .loam-assistant-sheet::backdrop { background:#10223b44; backdrop-filter:blur(4px); }
 .loam-sheet-controls { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; position:sticky; top:0; z-index:2; background:var(--surface); padding-bottom:8px; }
@@ -948,20 +942,17 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .loam-auth-content form { display:grid; gap:15px; }
 .loam-auth-page label.loam-auth-field { display:flex; flex-direction:row; align-items:center; gap:12px; border:1px solid var(--loam-line); border-radius:999px; background:var(--surface-lowest); padding:0 16px; min-height:50px; box-shadow:0 2px 6px #27375604; }
 .loam-auth-page .loam-auth-field input { border:0; background:transparent; border-radius:0; min-width:0; padding:10px 0; width:100%; box-shadow:none; outline-offset:0; font-weight:400; }
-.loam-auth-page .loam-auth-field input:focus-visible { outline:none; }
-.loam-auth-page .loam-auth-field:focus-within { border-color:var(--on-surface-variant); }
-:is(.loam-studio, .loam-entry, .loam-overview) :focus-visible { outline-color:var(--on-surface-variant); }
 .loam-auth-field > svg { flex-shrink:0; color:var(--on-surface-variant); }
 .loam-password-toggle { min-width:36px; min-height:44px; display:grid; place-items:center; }
 .loam-auth-page .loam-auth-submit { width:100%; min-height:50px; display:flex; align-items:center; justify-content:center; gap:14px; background:#12552b; color:white; font-size:1rem; }
 .loam-auth-content form > .loam-auth-submit { margin-top:16px; }
 .loam-auth-welcome > .loam-auth-submit { margin-top:auto; }
-.loam-auth-forgot { justify-self:end; font-size:.875rem; color:var(--loam-focus); font-weight:650; }
+.loam-auth-forgot { justify-self:end; font-size:.875rem; color:var(--studio-accent); font-weight:650; }
 .loam-auth-divider { display:flex; gap:14px; align-items:center; justify-content:center; font-size:.875rem; color:var(--on-surface-variant); }
 .loam-auth-divider span { height:1px; flex:1; background:var(--loam-line); }
 .loam-google-button { width:100%; min-height:52px; border:1px solid var(--loam-line); border-radius:999px; background:var(--surface-lowest); box-shadow:0 5px 15px #334a7410; display:flex; align-items:center; justify-content:center; gap:14px; font-weight:650; }
 .loam-auth-switch { text-align:center; font-size:.9rem; margin:10px 0; }
-.loam-auth-switch button { color:var(--loam-focus); text-decoration:underline; text-underline-offset:3px; font-weight:650; }
+.loam-auth-switch button { color:var(--studio-accent); text-decoration:underline; text-underline-offset:3px; font-weight:650; }
 .loam-auth-local { font-size:.8rem; color:var(--on-surface-variant); text-align:center; margin-top:8px; min-height:36px; }
 .loam-auth-message { padding:12px; border:1px solid var(--loam-line); border-radius:12px; font-size:.875rem; }
 .loam-auth-page .loam-entry-footer { justify-content:center; gap:18px; font-size:.75rem; }
@@ -1005,7 +996,7 @@ html, body, #root { min-height:100%; background:var(--surface); color:var(--fg);
 .studio-tour[open] { position:fixed; inset:0; margin:0; width:100%; height:100dvh; max-width:none; max-height:none; border:0; background:transparent; padding:0; overflow:hidden; color:var(--fg) }
 .studio-tour::backdrop { background:transparent }
 .studio-tour:has(.tour-ring[hidden]) { background:#12261f80 }
-.tour-ring { position:absolute; border-radius:18px; outline:3px solid #9ce8ad; box-shadow:0 0 0 200vmax #0c211b85; pointer-events:none }
+.tour-ring { position:absolute; border-radius:18px; outline:3px solid #e2e8f0; box-shadow:0 0 0 200vmax #0c211b85; pointer-events:none }
 .tour-bubble { position:absolute; margin:auto; inset:0; width:min(380px, calc(100% - 24px)); height:fit-content; max-height:92dvh; overflow:auto; padding:16px; background:var(--surface); color:var(--fg); border:1px solid var(--loam-line); border-radius:24px; box-shadow:0 12px 44px #142a2638; outline:none }
 .tour-bubble header,.tour-bubble footer { display:flex; align-items:center; gap:10px }
 .tour-bubble header button,.tour-bubble footer button:last-child { margin-left:auto }
@@ -1080,7 +1071,6 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .loam-navigation[data-active="ideas"] { --slot:1 }
 .loam-navigation[data-active="calendar"] { --slot:2 }
 .loam-navigation[data-active="streak"] { --slot:3 }
-.loam-navigation button:focus-visible { outline-color:var(--on-surface-variant) }
 .loam-nav-label { display:none }
 .loam-navigation .loam-icon { font-size:1.1rem }
 .loam-ai-float { bottom:calc(14px + env(safe-area-inset-bottom)); right:max(10px,calc((100vw - 530px)/2)) }
@@ -1193,7 +1183,7 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
  --color-light-primary-container:#ddf6e3;
  --color-light-on-primary-container:#104626
 }
-.loam-drawer [data-voice=true] { outline:2px solid var(--loam-feature); background:var(--surface-lowest) }
+.loam-drawer [data-voice=true] { background:var(--surface-lowest) }
 .loam-drawer textarea,.loam-drawer input { border-radius:14px; font-family:inherit }
 .loam-drawer header { background:var(--surface-lowest); }
 .loam-auth-page::after { background:linear-gradient(135deg,#b6f0c8aa,#a8daff99); bottom:-155px; transform:rotate(-9deg) }
@@ -1345,7 +1335,11 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-account-actions button { min-height: 44px; }
 .loam-account-actions .loam-account-danger { color: var(--error); border: 1px solid var(--error); }
 
-html[data-loam-input="pointer"] :focus { outline: none; }
+html[data-loam-input="pointer"] :focus { outline-style: none; }
+@media (forced-colors: active) {
+  html :focus-visible,
+  html[data-loam-input="pointer"] :focus-visible { outline: 2px solid Highlight; }
+}
 
 .loam-modal.loam-account-menu { width: min(calc(100% - 36px), 340px); }
 .loam-account-menu-list { display: grid; padding-top: 6px; }

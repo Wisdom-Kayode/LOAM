@@ -19,7 +19,6 @@
 :root {
   --loam-feature: var(--studio-accent);
   --loam-amber: var(--studio-highlight);
-  --loam-focus: var(--studio-accent);
   --primary: var(--studio-ink);
   --primary-hover: color-mix(in srgb, var(--studio-ink), var(--fg) 22%);
   --loam-chart-previous: #526683;

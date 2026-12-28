@@ -336,7 +336,7 @@ export function IdeaDrawer({
                   Notes
                 </span>
                 <textarea
-                  className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  className="loam-idea-notes rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface"
                   rows={4}
                   placeholder="What’s the idea?"
                   value={draft.note}
@@ -461,7 +461,7 @@ export function IdeaDrawer({
                   STAGE
                 </span>
                 <select
-                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                  className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-body-md text-light-on-surface dark:text-dark-on-surface"
                   value={draft.status}
                   onChange={(e) => setDraft({ ...draft, status: e.target.value as Status })}
                 >
@@ -480,7 +480,7 @@ export function IdeaDrawer({
                   </span>
                   <input
                     type="date"
-                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface outline-none focus:border-light-primary"
+                    className="rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container p-2 text-body-md text-light-on-surface dark:text-dark-on-surface"
                     value={draft.scheduledFor || ''}
                     onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value, scheduleZone: deviceScheduleZone() })}
                   />

@@ -79,7 +79,11 @@ window.addEventListener('pointerdown', () => {
   document.documentElement.dataset.loamInput = 'pointer'
 }, { capture: true, passive: true })
 window.addEventListener('keydown', (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  const target = event.target
+  // Typing after a tap should keep pointer focus styling. Tab enables keyboard navigation.
+  if (event.key !== 'Tab' && target instanceof HTMLElement &&
+      (target.matches('input, textarea, select') || target.isContentEditable)) return
   document.documentElement.dataset.loamInput = 'keyboard'
 }, { capture: true })
 

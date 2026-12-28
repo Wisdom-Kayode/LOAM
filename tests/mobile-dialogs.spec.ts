@@ -274,6 +274,55 @@ test('touch focus has no ring and keyboard focus is visible', async ({page}) => 
   await opener.click()
   await expect(close).toHaveCSS('outline-style','none')
 })
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`touch typing keeps field borders steady in ${theme}`, async ({page}) => {
+    await page.addInitScript(mode => {
+      localStorage.setItem('loam-launch-theme', mode)
+      localStorage.setItem('loam-v1:profile', JSON.stringify({ themeMode: mode, weeklyGoal: 3 }))
+    }, theme)
+    await page.goto('/')
+    await page.getByRole('button', {name: 'Capture a new idea'}).tap()
+    const editor = page.getByRole('dialog', {name: 'New idea'})
+    const title = editor.getByRole('textbox', {name: 'Idea title'})
+    const notes = editor.getByPlaceholder('What’s the idea?')
+    const border = await notes.evaluate(el => getComputedStyle(el).borderTopColor)
+    await notes.tap()
+    await page.keyboard.insertText('Workshop notes')
+    await page.keyboard.press('Backspace')
+    await expect(notes).toHaveValue('Workshop note')
+    await expect(notes).toHaveCSS('border-top-color', border)
+    await expect(notes).toHaveCSS('outline-style', 'none')
+    await expect(page.locator('html')).toHaveAttribute('data-loam-input', 'pointer')
+
+    await title.tap()
+    await page.keyboard.press('Tab')
+    await expect(notes).toBeFocused()
+    await expect(notes).toHaveCSS('outline-style', 'solid')
+    await expect(notes).toHaveCSS('outline-color', theme === 'dark' ? 'rgb(181, 196, 217)' : 'rgb(71, 85, 116)')
+    await expect(notes).toHaveCSS('border-top-color', border)
+
+    await editor.getByRole('button', {name: 'Script', exact: true}).tap()
+    const script = editor.getByRole('textbox', {name: 'Script', exact: true})
+    await script.tap()
+    await page.keyboard.press('a')
+    await expect(script).toHaveValue('a')
+    await expect(script).toHaveCSS('outline-style', 'none')
+  })
+}
+
+test('forced colors retain keyboard focus visibility', async ({page}) => {
+  test.skip(iphone, 'Forced-colors emulation is exercised in Chromium.')
+  await page.emulateMedia({forcedColors: 'active'})
+  await page.goto('/')
+  await page.getByRole('button', {name: 'Capture a new idea'}).tap()
+  await page.getByRole('textbox', {name: 'Idea title'}).tap()
+  await page.keyboard.press('Tab')
+  const notes = page.getByPlaceholder('What’s the idea?')
+  await expect(notes).toBeFocused()
+  await expect(notes).toHaveCSS('outline-style', 'solid')
+  await expect(notes).toHaveCSS('outline-width', '2px')
+})
 test('typing through autosave keeps the editor still', async ({page})=>{
   await page.goto('/')
   await page.getByRole('button',{name:'Capture a new idea'}).click()
