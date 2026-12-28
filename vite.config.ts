@@ -15,6 +15,16 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       {
+        name: 'loam-startup-styles',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            const css = readFileSync(new URL('./src/padi-loading.css', import.meta.url), 'utf8')
+            return html.replace('<!-- padi-loading-styles -->', () => '<style>' + css + '</style>')
+          },
+        },
+      },
+      {
         name: 'loam-offline',
         apply: 'build',
         transformIndexHtml: {

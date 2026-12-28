@@ -4,7 +4,7 @@
   const visibility = () => { document.documentElement.dataset.pageHidden = String(document.hidden) }
   visibility()
   document.addEventListener('visibilitychange', visibility)
-  if (!splash || splash.hasAttribute('data-ready')) return
+  if (!splash || splash.hasAttribute('data-app-ready')) return
   splash.dataset.watchdog = 'true'
   const recovery = document.getElementById('boot-recovery')
   recovery.querySelector('a').addEventListener('click', event => {
@@ -12,8 +12,8 @@
     location.reload()
   })
   function fail(event) {
-    if (splash.hasAttribute('data-ready')) return
-    splash.querySelector('.boot-logo').hidden = true
+    if (splash.hasAttribute('data-app-ready')) return
+    splash.querySelector('.padi-loading').hidden = true
     if (!navigator.onLine || event?.type === 'error') {
       recovery.querySelector('h1').textContent = navigator.onLine ? 'LOAM couldn’t finish loading' : 'You’re offline'
       recovery.querySelector('p').textContent = 'Check your Wi-Fi or mobile data, then reload LOAM to finish opening it.'

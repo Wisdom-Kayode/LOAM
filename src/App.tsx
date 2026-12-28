@@ -13,10 +13,10 @@ import { loadScreen, retryableLazy } from './lib/loadScreen'
 import { Modal } from './components/Modal'
 import { AssistantAvatar } from './components/AssistantAvatar'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { ScreenSkeleton } from './components/Skeleton'
+import { PadiLoading, ScreenLoading } from './components/PadiLoading'
 import { AssistantSheet } from './components/AssistantSheet'
 import { writeVerified, saveIdeasWithDraft, reportFailure } from './lib/recovery'
-import { finishLaunch } from './SplashScreen'
+import { updateLaunch } from './SplashScreen'
 import { useConnectivity } from './lib/connectivity'
 import type { AssistantState } from './lib/feedback'
 import { LoamLogo } from './components/LoamLogo'
@@ -224,12 +224,11 @@ export default function App() {
 
   const page = window.location.pathname.slice(import.meta.env.BASE_URL.length)
   const legal = !!contactEmail && (page === 'privacy' || page === 'terms')
-  useLayoutEffect(() => {
-    if (!loading || legal || offlineOwner || (local && !entryPreview)) finishLaunch()
-  }, [loading, legal, offlineOwner, local, entryPreview])
-  if (contactEmail && (page === 'privacy' || page === 'terms')) return <LegalScreen dark={dark} page={page} contact={contactEmail} />
   const localWorkspace = !entryPreview && (offlineOwner || local)
-  if (loading && !localWorkspace) return null
+  const waitingForSession = loading && !legal && !localWorkspace
+  useLayoutEffect(() => updateLaunch(waitingForSession), [waitingForSession])
+  if (contactEmail && (page === 'privacy' || page === 'terms')) return <LegalScreen dark={dark} page={page} contact={contactEmail} />
+  if (waitingForSession) return null
   if (startupError && !localWorkspace && !entryPreview) return <main className="loam-entry">
     <section className="loam-tile loam-start-recovery" role="status">
       <h1>{online ? 'LOAM is having trouble connecting' : 'You’re offline'}</h1>
@@ -690,7 +689,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       signingOut.current = false
     }
   }
-  if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading" role="status"><span aria-hidden="true" className="loam-skeleton loam-skeleton-text" /><p>Opening your workspace…</p></main>
+  const animateAssistant = profile.assistantAnimations !== false && pageVisible
+  if (sync.enabled && !sync.ready) return <main className="loam-workspace-loading">
+    <PadiLoading size="page" label="Opening your workspace…" animate={animateAssistant} />
+  </main>
 
   return (
     <PushRegistrationContext value={pushRegistration}>
@@ -775,7 +777,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           <button type="button" className="loam-inverse-button" onClick={()=>setConfirmImport(false)}>Cancel</button>
         </Modal>}
         {storageError && <p className="loam-tile" role="alert">Browser storage is unavailable or some records could not be read. Copy unsaved changes before reloading. Check browser storage and try again.</p>}
-        <ErrorBoundary resetKey={showSettings ? 'settings' : showTrash ? 'trash' : activeTab}><Suspense fallback={<ScreenSkeleton variant={showSettings ? 'settings' : showTrash ? 'trash' : activeTab === 'calendar' ? 'calendar' : 'rhythm'} />}>
+        <ErrorBoundary resetKey={showSettings ? 'settings' : showTrash ? 'trash' : activeTab}><Suspense fallback={<ScreenLoading screen={showSettings ? 'settings' : showTrash ? 'trash' : activeTab === 'calendar' ? 'calendar' : 'rhythm'} animate={animateAssistant} />}>
         {blocked.current.has(showSettings ? 'profile' : 'ideas') ? (
           <section className="loam-tile loam-recovery" role="alert">
             <h2>{showSettings ? 'Preferences' : 'Ideas'} could not be read</h2>
@@ -890,8 +892,8 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       {tour === null && activeTab === 'today' && !showTrash && !showSettings && !selectedIdea && !menuOpen && !assistantOpen && <InstallLoam />}
       </main>
 
-      {(assistantVisited || assistantOpen) && <AssistantSheet state={online ? assistantState : "offline"} animate={profile.assistantAnimations !== false && pageVisible} open={assistantOpen} onClose={() => setAssistantOpen(false)} name={aiName}>
-        <ErrorBoundary section="assistant"><Suspense fallback={<ScreenSkeleton variant="assistant" label="Opening your conversations" />}>
+      {(assistantVisited || assistantOpen) && <AssistantSheet state={online ? assistantState : "offline"} animate={animateAssistant} open={assistantOpen} onClose={() => setAssistantOpen(false)} name={aiName}>
+        <ErrorBoundary section="assistant"><Suspense fallback={<ScreenLoading screen="assistant" animate={animateAssistant} />}>
           {storageError && <p role="alert">Local storage is unavailable for some changes. Copy important messages before leaving.</p>}
           {blocked.current.has('chat_sessions') ? <section className="loam-tile loam-recovery">
             <h2>Conversation history could not be read</h2>
@@ -902,6 +904,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
                 contextIdea={selectedIdea ?? activeIdeas.find((idea) => idea.status !== "posted")}
                 aiName={aiName}
                 aiAvailable={Boolean(email)}
+                animate={animateAssistant}
                 sessions={chatSessions}
                 ideas={activeIdeas}
                 onSaveSessions={setChatSessions}
@@ -918,7 +921,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
               />}
         </Suspense></ErrorBoundary>
       </AssistantSheet>}
-      {!assistantOpen && !menuOpen && !selectedIdea && !keyboardOpen && <button type="button" className="loam-ai-float" data-state={online ? assistantState : 'offline'} data-animate={profile.assistantAnimations !== false && pageVisible} aria-label={`Open ${aiName}${!online ? ' (offline)' : ''}`} title={aiName} onClick={() => setAssistantOpen(true)}><AssistantAvatar state={online ? assistantState : "offline"} /></button>}
+      {!assistantOpen && !menuOpen && !selectedIdea && !keyboardOpen && <button type="button" className="loam-ai-float" data-state={online ? assistantState : 'offline'} data-animate={animateAssistant} aria-label={`Open ${aiName}${!online ? ' (offline)' : ''}`} title={aiName} onClick={() => setAssistantOpen(true)}><AssistantAvatar state={online ? assistantState : "offline"} /></button>}
 
       <nav data-active={showSettings || showTrash ? undefined : activeTab} className="loam-navigation" aria-label="Primary">
         {([
@@ -946,10 +949,10 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
       </nav>
 
       {/* Idea Panel / Composer Drawer */}
-      {(selectedIdea || isNewIdea || tour === 3) && (<ErrorBoundary section="editor" onClose={() => { setSelectedIdea(null); setIsNewIdea(false) }}><Suspense fallback={<ScreenSkeleton label="Opening your idea" variant="editor" />}>
+      {(selectedIdea || isNewIdea || tour === 3) && (<ErrorBoundary section="editor" onClose={() => { setSelectedIdea(null); setIsNewIdea(false) }}>
         <IdeaDrawer focusVoice={!!voiceTarget && selectedIdea?.id === voiceTarget} saveError={saveError} preview={tour === 3}
           assistantState={online ? assistantState : 'offline'}
-          animate={profile.assistantAnimations !== false && pageVisible}
+          animate={animateAssistant}
           idea={
             selectedIdea || {
               id: crypto.randomUUID(),
@@ -972,7 +975,7 @@ function Workspace({ firstSignIn, prefix, offlineAccount, email, accountName, da
           topics={profile.topics}
           draftStorageKey={prefix + ":editing-draft"}
         />
-      </Suspense></ErrorBoundary>)}
+      </ErrorBoundary>)}
       {tour !== null && <StudioTour key={tour} step={tour} move={setTour} exit={exitTour}
         nameDraftKey={prefix + ':name-draft'} onSaveName={profile.name ? undefined : saveName} />}
     </div>

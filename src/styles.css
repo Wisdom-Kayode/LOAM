@@ -888,16 +888,9 @@ html[data-keyboard-visible] .loam-entry {
 
 /* Shared loading and motion primitives. */
 .loam-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
-.loam-skeleton { display:block; background:linear-gradient(100deg,var(--surface-variant) 25%,var(--surface-lowest) 45%,var(--surface-variant) 65%); background-size:240% 100%; border-radius:10px; animation:loam-shimmer 1.8s ease-in-out infinite; }
-.loam-skeleton-text { height:16px; width:75%; }
-.loam-skeleton-heading { height:30px; width:50%; }
-.loam-skeleton-icon,.loam-skeleton-avatar { width:44px; height:44px; border-radius:50%; flex:none; }
-.loam-skeleton-button { width:130px; height:44px; border-radius:22px; }
-.loam-skeleton-card { width:100%; height:140px; border-radius:22px; }
-.loam-skeleton-chart { width:100%; height:300px; }
-.loam-loading-screen { display:grid; gap:20px; min-height:280px; animation:loam-reveal .2s ease-out; }
-.loam-skeleton-row { display:flex; align-items:center; gap:14px; }
-.loam-ai-loading { display:grid; gap:12px; padding:18px; min-height:100px; }
+.loam-loading-screen { display:grid; place-content:center; gap:12px; min-height:280px; min-width:0; text-align:center; }
+.loam-ai-loading { display:grid; gap:8px; }
+.loam-script-action-icon { width:36px; display:grid; place-items:center; flex:none; }
 .loam-connection-banner { background:var(--surface-variant); border:1px solid var(--loam-line); padding:10px 14px; border-radius:12px; font-size:.875rem; }
 .loam-tile, .loam-navigation button, .loam-primary-button, .loam-inverse-button { transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s; }
 button:disabled { opacity:.5; cursor:not-allowed; }
@@ -915,7 +908,6 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .loam-ai-float[data-animate="true"][data-state="listening"] .loam-avatar-headset { animation:loam-listen 1s ease-in-out infinite alternate; }
 .loam-switch[aria-checked="true"] span { background:#fff; }
 .loam-stepper button, .loam-topic-chip button, .loam-topic-add button, .loam-accent-option { min-width:44px; min-height:44px; }
-@keyframes loam-shimmer { to { background-position:-240% 0; } }
 @keyframes loam-reveal { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
 @keyframes loam-sheet-in { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
 @keyframes loam-breathe { 50% { transform:translateY(-3px); } }
@@ -1041,19 +1033,13 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .tour-bubble header div { min-width:0 }
 @media (prefers-reduced-motion:no-preference) {
 }
-.loam-loading-screen { align-content:start; min-width:0 }
-.loam-loading-screen .loam-skeleton-row { justify-content:space-between }
-.loam-loading-screen .loam-skeleton-row .loam-skeleton-text { width:48% }
-.skeleton-calendar { display:grid; gap:16px }
-.skeleton-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; justify-items:center }
-.skeleton-week .loam-skeleton-icon { width:min(100%,36px); height:auto; aspect-ratio:1 }
 .loam-recovery { display:grid; gap:12px; max-width:520px; margin:16px auto }
 .loam-recovery-actions { display:flex; justify-content:space-between; gap:8px }
 .loam-recovery-actions button { width:auto; min-width:0; min-height:40px }
 .loam-recovery-actions button:only-child { margin-inline:auto }
 .loam-recovery[data-failed="editor"] h2 { font-size:1.125rem; font-weight:750 }
 .loam-recovery[data-failed="editor"] p { font-size:.9rem; line-height:1.4 }
-[data-loading="editor"],[data-failed="editor"] { position:fixed; z-index:45; inset:12px; width:min(620px,calc(100% - 24px)); margin:auto; background:var(--surface); padding:20px; border-radius:24px; box-shadow:0 0 0 100vmax #14273866; overflow:auto; height:fit-content; max-height:calc(100dvh - 24px) }
+[data-failed="editor"] { position:fixed; z-index:45; inset:12px; width:min(620px,calc(100% - 24px)); margin:auto; background:var(--surface); padding:20px; border-radius:24px; box-shadow:0 0 0 100vmax #14273866; overflow:auto; height:fit-content; max-height:calc(100dvh - 24px) }
 .loam-editor-avatar .loam-avatar-svg { width:36px; height:36px }
 [data-expression="offline"] { opacity:.72 }
 @media(prefers-reduced-motion:no-preference) {
@@ -1130,6 +1116,7 @@ body:has(.studio-tour[open]) { overflow:hidden }
 .loam-sheet-controls .loam-icon-button { background:transparent; color:var(--fg); border:none; box-shadow:none }
 .loam-sheet-avatar { flex-direction:column; gap:2px; margin-bottom:12px }
 .loam-sheet-avatar .loam-avatar-svg { width:72px; height:72px }
+.loam-assistant-sheet:has(.loam-ai-loading, [data-loading="assistant"]) .loam-sheet-avatar { visibility:hidden; }
 .loam-assistant-sheet .loam-screen-header h1 { font-size:1.12rem }
 .loam-assistant-sheet .loam-chat { min-width:0 }
 .loam-assistant-sheet .composer-bar { position:sticky; bottom:0; z-index:1 }
@@ -1267,23 +1254,15 @@ body:has(dialog[open]:not([data-preview])) { overflow:hidden }
 .loam-flutter-chart-surface[data-rendered="true"] + .rhythm-chart { visibility: hidden; }
 
 
-.loam-loading-screen[data-loading="editor"], .loam-workspace-loading {
-  position: fixed;
-  z-index: 64;
-  inset: 50% auto auto 50%;
-  translate: -50% -50%;
-  width: min(calc(100% - 32px), 28rem);
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
+.loam-workspace-loading {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
   padding: 16px;
-  border: 1px solid var(--loam-line);
-  border-radius: var(--loam-radius);
-  background: var(--studio-dialog-surface);
-  box-shadow: 0 0 0 100vmax #1c151166;
+  color: var(--fg);
+  background: var(--surface);
+  font: 16px/1.5 system-ui,sans-serif;
 }
-.loam-editor-loading-label { font-size: .875rem; font-weight: 700; }
-
-.loam-workspace-loading { display: grid; gap: 10px; color: var(--fg); box-shadow: 0 8px 28px #18263818; }
 
 .loam-week-heading { display: grid; gap: 4px; }
 .loam-week-heading .loam-muted { font-size: .875rem; }

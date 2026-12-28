@@ -1,21 +1,22 @@
-// Keep the static logo mounted across the transition from HTML to React.
-// Never delay the first usable render or remount the splash on navigation.
-export function finishLaunch() {
+// Keep the same indicator onscreen while React restores the initial session.
+export function updateLaunch(waitingForSession: boolean) {
   const splash = document.getElementById('boot-splash')
-  if (!splash || splash.hasAttribute('data-ready')) return
+  if (!splash) return
   const pending = document.querySelector<HTMLLinkElement>('link[data-app-css][media="print"]')
   if (pending) {
-    pending.addEventListener('load', finishLaunch, {once:true})
-    return
+    const loaded = () => updateLaunch(waitingForSession)
+    pending.addEventListener('load', loaded, { once: true })
+    return () => pending.removeEventListener('load', loaded)
   }
-  splash.dataset.ready = 'true'
-  splash.setAttribute('aria-hidden', 'true')
-  splash.inert = true
-  window.dispatchEvent(new Event('loam-ready'))
-  const remove = () => splash.remove()
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) remove()
-  else {
-    splash.addEventListener('transitionend', remove, { once: true })
-    setTimeout(remove, 250)
+  if (!splash.hasAttribute('data-app-ready')) {
+    splash.dataset.appReady = 'true'
+    splash.dataset.watchdog = 'true'
+    window.dispatchEvent(new Event('loam-ready'))
+  }
+  if (waitingForSession) {
+    splash.querySelector<HTMLElement>('.padi-loading')!.hidden = false
+    splash.querySelector<HTMLElement>('#boot-recovery')!.hidden = true
+  } else {
+    splash.remove()
   }
 }

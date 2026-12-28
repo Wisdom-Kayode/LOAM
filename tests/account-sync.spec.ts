@@ -1,4 +1,5 @@
 import { test,expect,webkit,type Page } from '@playwright/test'
+import { profileDefault } from '../src/data'
 
 // Independent browser profiles share a simulated PostgREST store. These tests
 // exercise the actual Supabase query builder, without using any user sessions.
@@ -59,6 +60,31 @@ async function create(page:Page,title:string){
   await click(page,'Save')
   await expect(page.getByText(title,{exact:true}).first()).toBeVisible()
 }
+
+test('first workspace hydration uses the page loader until account content is ready', async ({page}) => {
+  const {connect, rows} = accountStore()
+  const owner = 'loading-account'
+  rows.set(owner, {owner_id: owner, revision: 1, payload: {
+    version: 1, profile: profileDefault, chat_sessions: [], drafts: {},
+    ideas: [{id: 'ready-idea', status: 'seed', title: 'Loaded from account', tags: [], note: '', createdAt: '2026-12-22'}],
+  }})
+  await connect(page, owner)
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('https://fixture.supabase.co/rest/v1/loam_workspaces**', async route => {
+    if (route.request().method() === 'GET') await held
+    await route.fallback()
+  })
+  await page.goto('/#ideas')
+  try {
+    const loader = page.locator('.loam-workspace-loading')
+    await expect(loader.getByRole('status')).toHaveText('Opening your workspace…')
+    await expect(loader.locator('.padi-loading-balls span').first()).toHaveCSS('width', '42px')
+    await expect(page.locator('#boot-splash')).toHaveCount(0)
+  } finally { release() }
+  await expect(page.getByText('Loaded from account', {exact: true})).toBeVisible()
+  await expect(page.locator('.loam-workspace-loading')).toHaveCount(0)
+})
 
 for (const failure of ['disconnected','stalled']) test('mobile catches up through LOAM with direct route '+failure+' and a stale offline signal',async({page})=>{
   const {connect,rows}=accountStore()

@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { resetFailedImport } from '../lib/loadScreen'
 import { reportFailure } from '../lib/recovery'
-import { finishLaunch } from '../SplashScreen'
+import { updateLaunch } from '../SplashScreen'
 
 export class ErrorBoundary extends Component<{
   children: ReactNode
@@ -13,7 +13,7 @@ export class ErrorBoundary extends Component<{
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch(error: Error) {
     resetFailedImport(error)
-    finishLaunch()
+    if (!this.props.section && !this.props.resetKey) updateLaunch(false)
     reportFailure(this.props.section ?? this.props.resetKey ?? 'app', error)
   }
   componentDidUpdate(previous: Readonly<{ children: ReactNode; resetKey?: string }>) {

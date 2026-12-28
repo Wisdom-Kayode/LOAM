@@ -88,6 +88,7 @@ test('the splash and workspace use the same saved theme from first paint', async
   await page.goto('/', { waitUntil: 'commit' })
   await expect(page.locator('#boot-splash')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('#boot-splash')).toHaveCSS('background-color', 'rgb(244, 247, 255)')
   resume()
   await expect(page.locator('#boot-splash')).toHaveCount(0)
 
@@ -102,8 +103,29 @@ test('the splash and workspace use the same saved theme from first paint', async
   await page.reload({ waitUntil: 'commit' })
   await expect(page.locator('#boot-splash')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect(page.locator('#boot-splash .boot-logo-dark')).toBeVisible()
+  await expect(page.locator('#boot-splash')).toHaveCSS('background-color', 'rgb(17, 27, 37)')
+  await expect.poll(() => page.locator('#boot-splash img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   resume()
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('system dark is applied before the entry module runs', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    localStorage.setItem('loam-launch-theme', 'system')
+    localStorage.setItem('loam-v1:profile', JSON.stringify({ themeMode: 'system' }))
+  })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(/\/(src\/main\.tsx|assets\/index-[^/]+\.js)$/, async route => { await held; await route.continue() })
+  await page.goto('/', { waitUntil: 'commit' })
+  try {
+    const boot = page.locator('#boot-splash')
+    await expect(boot).toHaveCSS('background-color', 'rgb(17, 27, 37)')
+    await expect(boot.locator('.padi-loading-balls span').first()).toHaveCSS('animation-name', 'none')
+    await expect(page.locator('#root')).toBeEmpty()
+  } finally { release() }
   await expect(page.locator('#boot-splash')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })

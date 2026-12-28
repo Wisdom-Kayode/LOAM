@@ -1,7 +1,7 @@
 import { PadiReplyText } from '../components/PadiReplyText'
 import './ClaudeScreen.css'
 import { writeVerified } from '../lib/recovery'
-import { Skeleton } from '../components/Skeleton'
+import { PadiLoading } from '../components/PadiLoading'
 import { useConnectivity } from '../lib/connectivity'
 import { Modal } from '../components/Modal'
 import { Icon } from '../components/Icon'
@@ -27,6 +27,7 @@ export function ClaudeScreen({
   contextIdea,
   aiName,
   aiAvailable,
+  animate,
   sessions,
   ideas,
   onSaveSessions,
@@ -37,6 +38,7 @@ export function ClaudeScreen({
   contextIdea?: Idea
   aiName: string
   aiAvailable: boolean
+  animate: boolean
   sessions: ChatSession[]
   ideas: Idea[]
   onSaveSessions: React.Dispatch<React.SetStateAction<ChatSession[]>>
@@ -196,7 +198,10 @@ export function ClaudeScreen({
             )}
           </div>
 
-          {pending && <div role="status" aria-label="Writing a response" className="loam-ai-loading"><Skeleton /><Skeleton /><span>{slow ? 'Your connection or the assistant is taking longer than usual. Your message is still here.' : 'Writing a response...'}</span></div>}
+          {pending && <div className="loam-ai-loading">
+            <PadiLoading row animate={animate} label="Writing a response…" />
+            {slow && <p className="loam-muted" role="status">Your connection or the assistant is taking longer than usual. Your message is still here.</p>}
+          </div>}
           {error && <div role="alert"><p>{error}</p><button type="button" className="loam-inverse-button" disabled={pending || !online} onClick={handleSendMessage}>Try again</button></div>}
           {draftError && <p role="alert">Cannot save this message locally. Copy your text before leaving.</p>}
           {/* Composer */}
