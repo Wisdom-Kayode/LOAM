@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { isAppleMobile, isInstalledApp } from '../lib/displayMode'
 import { supabase } from '../lib/supabase'
+import { PadiLoading } from './PadiLoading'
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const key = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY
@@ -231,7 +232,7 @@ export function ReminderControls({signedIn, manage = false, onEnabled}:{
   if (push?.iosBrowser) return <p>On iPhone, add LOAM to your Home Screen, open it there and tap the bell to enable notifications.</p>
   if (!push?.available) return <p>Device notifications are unavailable. Your reminders are listed in LOAM.</p>
   if (Notification.permission === 'denied' || push.state === 'denied') return <p>Allow notifications for LOAM in your device or browser settings, then reopen the bell.</p>
-  if (push.state === 'checking') return null
+  if (push.state === 'checking') return <PadiLoading row label="Checking this device’s notifications…" />
   if (enabled && !manage) return onEnabled ? null : <p>Notifications are on for this device.</p>
   const busy = push.state === 'enabling' || push.state === 'registering' || push.state === 'disabling'
   return <section className="grid gap-2 my-3">

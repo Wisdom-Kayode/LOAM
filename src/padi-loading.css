@@ -1,0 +1,65 @@
+.padi-loading {
+  --padi-ball: 20px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .75rem;
+  text-align: center;
+}
+
+.padi-loading[data-size="page"] { --padi-ball: 42px; }
+.padi-loading[data-size="section"] { --padi-ball: 28px; }
+.padi-loading[data-size="inline"] { --padi-ball: 8px; gap: 0; }
+.padi-loading[data-layout="row"] {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  text-align: start;
+}
+
+.padi-loading-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  gap: calc(var(--padi-ball) * .12);
+  animation: padi-show 0s .16s both;
+}
+.padi-loading[data-size="page"] .padi-loading-art { animation: none; }
+.padi-loading-art img {
+  display: block;
+  width: calc(var(--padi-ball) * 2.5);
+  height: calc(var(--padi-ball) * 2.5);
+  object-fit: contain;
+}
+.padi-loading-balls {
+  display: flex;
+  gap: calc(var(--padi-ball) * .38);
+  padding-top: calc(var(--padi-ball) * .285714);
+}
+.padi-loading-balls span {
+  width: var(--padi-ball);
+  height: var(--padi-ball);
+  border-radius: 50%;
+  --padi-sage: color-mix(in srgb, #779782 85%, var(--studio-ink, #38734e));
+  background: radial-gradient(circle at 34% 26%, color-mix(in srgb, var(--padi-sage) 62%, white), var(--padi-sage) 58%, color-mix(in srgb, var(--padi-sage) 78%, #203d34));
+  animation: padi-hop 1.8s ease-in-out infinite;
+}
+[data-theme="dark"] .padi-loading-balls span {
+  --padi-sage: color-mix(in srgb, #88a994 85%, var(--studio-ink, #7ec496));
+}
+.padi-loading-balls span:nth-child(2) { animation-delay: .6s; }
+.padi-loading-balls span:nth-child(3) { animation-delay: 1.2s; }
+
+.padi-loading-status { margin: 0; font-size: .875rem; }
+.padi-loading[data-size="page"] .padi-loading-status { font-size: 1rem; }
+
+@keyframes padi-show { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes padi-hop {
+  0%, 30%, 100% { transform: translateY(0); }
+  15% { transform: translateY(calc(var(--padi-ball) * -.285714)); }
+}
+[data-page-hidden="true"] .padi-loading-balls span { animation-play-state: paused; }
+[data-motion="off"] .padi-loading-balls span { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .padi-loading-balls span { animation: none; }
+}

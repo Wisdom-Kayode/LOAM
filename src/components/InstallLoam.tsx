@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { isAppleMobile, isInstalledApp } from '../lib/displayMode'
 import { pendingHomeScreenSession } from '../lib/homeScreenSession'
+import { PadiLoading } from './PadiLoading'
 import './InstallLoam.css'
 
 type InstallEvent = Event & {
@@ -92,7 +93,7 @@ export function InstallLoam({ settings = false }: { settings?: boolean }) {
       <h2>LOAM on your device</h2>
     </div>
     {status === 'idle' ? <button className="loam-primary-button" type="button" onClick={install}>{label}</button>
-      : status === 'preparing' ? <p role="status">Preparing Home Screen sign-in…</p>
+      : status === 'preparing' ? <PadiLoading row label="Preparing Home Screen sign-in…" />
       : status === 'waiting' ? <p role="status">Confirm in your browser.</p>
       : status === 'accepted' ? <p role="status">Installation requested. {android ? 'Check your apps for LOAM. If it’s missing from Home, press and hold its icon in Apps and drag it to Home.' : 'Check your device’s apps for LOAM.'}</p>
       : kind === 'ios' ? <ol>

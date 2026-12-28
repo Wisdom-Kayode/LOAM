@@ -16,10 +16,28 @@ async function session(page: Page, read: string, invoke = 'async()=>({data:{text
 test('one continuous splash restores session and route on refresh only', async ({page})=>{
   await session(page,'async()=>{await new Promise(r=>setTimeout(r,1400));return {data:{session}}}')
   await page.goto('/#settings',{waitUntil:'domcontentloaded'})
-  await expect(page.getByLabel('Opening Loam')).toBeVisible()
-  await expect(page.locator('.boot-logo img:visible')).toHaveJSProperty('complete',true)
-  expect(await page.locator('.boot-logo').evaluate(el=>getComputedStyle(el,'::after').animationName)).toBe('boot-glow')
-  await page.screenshot({path:'test-results/launch-light.png'})
+  await expect(page.getByText('Opening LOAM…',{exact:true})).toBeVisible()
+  const art = page.locator('#boot-splash .padi-loading-art')
+  await expect.poll(() => art.locator('img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  const geometry = await art.evaluate(el => {
+    const avatar = el.querySelector('img')!
+    const balls = Array.from(el.querySelectorAll('.padi-loading-balls span'))
+    const animations = balls.map(ball => ball.getAnimations()[0])
+    const rest = balls.map(ball => ball.getBoundingClientRect())
+    const avatarTop = avatar.getBoundingClientRect().top
+    const frames = [270,870,1470].map(time => {
+      for (const animation of animations) { animation.pause(); animation.currentTime = time }
+      return balls.map(ball => new DOMMatrixReadOnly(getComputedStyle(ball).transform).m42)
+    })
+    return {
+      frames,
+      sizes: rest.map(rect => rect.width),
+      gaps: [rest[1].left-rest[0].right,rest[2].left-rest[1].right],
+      avatarShift: avatar.getBoundingClientRect().top - avatarTop,
+    }
+  })
+  expect(geometry).toMatchObject({frames:[[-12,0,0],[0,-12,0],[0,0,-12]], sizes:[42,42,42], avatarShift:0})
+  expect(geometry.gaps.every(gap => gap > 0)).toBe(true)
   await expect(page.getByText('Your profile')).toBeVisible()
   await expect(page.getByLabel('Display name')).toHaveValue('Sam')
   await expect(page.locator('#boot-splash')).toHaveCount(0)
@@ -28,8 +46,8 @@ test('one continuous splash restores session and route on refresh only', async (
   await expect(page.locator('#boot-splash')).toHaveCount(0)
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
   await page.reload({waitUntil:'domcontentloaded'})
-  await expect(page.getByLabel('Opening Loam')).toBeVisible()
-  await expect(page.locator('.boot-logo')).toHaveCSS('animation-name','none')
+  await expect(page.getByText('Opening LOAM…',{exact:true})).toBeVisible()
+  await expect(page.locator('#boot-splash .padi-loading-balls span').first()).toHaveCSS('animation-name','none')
   await expect(page.getByText('Scheduled releases')).toBeVisible()
   await expect(page).toHaveURL(/#calendar$/)
 })
@@ -110,7 +128,7 @@ test('recording shows a listening expression in the editor and success settles t
   await expect(page.locator('.loam-ai-float')).toHaveAttribute('data-state','offline')
 })
 
-test('assistant deadline clears skeleton, retains text and supports retry',async({page})=>{
+test('assistant deadline clears the compact loader, retains text and supports retry',async({page})=>{
   await page.clock.install()
   await session(page,'async()=>({data:{session}})','async()=>{if(!window.called){window.called=true; return new Promise(()=>{})} await new Promise(r=>setTimeout(r,300));return {data:{text:"Recovered reply"}}}')
   await page.goto('/')
@@ -121,13 +139,39 @@ test('assistant deadline clears skeleton, retains text and supports retry',async
   await input.fill('Keep this message')
   await page.getByLabel('Send message').click()
   await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','thinking')
+  const loader=page.locator('.loam-ai-loading .padi-loading')
+  await expect(loader.getByRole('status')).toHaveText('Writing a response…')
+  await expect(loader.locator('.padi-loading-balls span').first()).toHaveCSS('width','20px')
+  await expect(page.locator('.loam-sheet-avatar')).toBeHidden()
+  await expect(input).toBeEditable()
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect(loader.locator('.padi-loading-balls span').first()).toHaveCSS('animation-name','none')
   await page.clock.fastForward(41000)
-  await expect(page.getByLabel('Writing a response')).toHaveCount(0)
+  await expect(loader).toHaveCount(0)
   await expect(input).toHaveValue('Keep this message')
   await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','error')
   await page.getByRole('button',{name:'Try again'}).click()
   await expect(page.getByText('Recovered reply')).toBeVisible()
   await expect(page.locator('.loam-sheet-avatar')).toHaveAttribute('data-state','responding')
+})
+
+test('a held script request keeps feedback within the editor action', async ({page}) => {
+  await session(page, 'async()=>({data:{session}})', `()=>new Promise(resolve=>{
+    window.addEventListener('release-script',()=>resolve({data:{text:'Open the workshop door.'}}),{once:true})
+  })`)
+  await page.goto('/')
+  await page.getByRole('button', {name: 'Capture a new idea'}).click()
+  const editor = page.getByRole('dialog', {name: 'New idea'})
+  await editor.getByLabel('Idea title').fill('Workshop sketch')
+  await editor.getByRole('button', {name: 'Script', exact: true}).click()
+  await editor.getByRole('button', {name: /Draft a 30-second script/}).click()
+  const draft = editor.getByRole('button', {name: /Drafting…/})
+  await expect(draft).toBeDisabled()
+  await expect(draft.locator('.padi-loading-balls span')).toHaveCount(3)
+  await expect(editor.getByLabel('Idea title')).toBeEditable()
+  await page.evaluate(() => window.dispatchEvent(new Event('release-script')))
+  await expect(editor.getByRole('textbox', {name: 'Script', exact: true})).toHaveValue('Open the workshop door.')
+  await expect(draft).toHaveCount(0)
 })
 
 test('editor recovery actions share a row and close returns to Today',async({page})=>{
@@ -171,7 +215,7 @@ test('capture after losing the network on Today',async({page})=>{
   await expect(page.getByText('Record Voice',{exact:true})).toBeVisible()
 })
 
-test('skeleton matches the requested screen and the assistant remains independent',async({page})=>{
+test('the requested screen uses a section loader and the assistant remains independent',async({page})=>{
   await local(page)
   await page.goto('/')
   for(const [moduleName,action,variant,content] of [
@@ -187,7 +231,8 @@ test('skeleton matches the requested screen and the assistant remains independen
     if (action === 'Open Settings') await page.getByLabel('Open navigation').click()
     await page.getByRole('button',{name:action,exact:true}).click()
     try {
-      await expect(page.locator('[data-loading='+variant+']')).toBeVisible()
+      await expect(page.locator('[data-loading='+variant+'] .padi-loading')).toBeVisible()
+      await expect(page.locator('[data-loading='+variant+'] .padi-loading-balls span')).toHaveCount(3)
       await expect(page.locator('#boot-splash')).toHaveCount(0)
     } finally {release()}
     await expect(page.getByText(content,{exact:true})).toBeVisible()
@@ -231,7 +276,7 @@ test('startup can exit even when neither script executes',async({browser})=>{
   try {
     await page.goto('/#ideas')
     await expect(page.locator('#boot-backup')).toBeVisible({timeout:21000})
-    await expect(page.locator('.boot-logo')).toBeHidden()
+    await expect(page.locator('#boot-splash .padi-loading')).toBeHidden()
   } finally {await page.close()}
 })
 

@@ -1,6 +1,7 @@
 import { useDictation } from '../lib/useDictation'
 import { MinutePicker } from './MinutePicker'
 import { AssistantAvatar } from './AssistantAvatar'
+import { PadiLoading } from './PadiLoading'
 import { titleFromNotes } from '../lib/ideaTitles'
 import { deviceScheduleZone, reminderTimeLabel, scheduleZoneLabel } from '../lib/reminders'
 import { writeVerified } from '../lib/recovery'
@@ -257,7 +258,7 @@ export function IdeaDrawer({
   const [aiPending, setAiPending] = useState(false)
   const [aiError, setAiError] = useState('')
   useEffect(() => { if (aiError) assistantFeedback('error') }, [aiError])
-  const activity = isRecording || isListening ? 'listening' : aiPending ? 'thinking' : assistantState
+  const activity = isRecording || isListening ? 'listening' : assistantState
   const generateScript = async () => {
     if (!draft.title.trim() || aiPending) return
     aiRequest.current = new AbortController()
@@ -295,7 +296,7 @@ export function IdeaDrawer({
           >
             <Icon name="close" className="text-title-lg" />
           </button>
-          {!preview && !['idle', 'greeting'].includes(activity) && <span className="loam-editor-avatar" data-state={activity} data-animate={animate} role="status" aria-label={activity}>
+          {!preview && !(aiPending && activity === 'thinking') && !['idle', 'greeting'].includes(activity) && <span className="loam-editor-avatar" data-state={activity} data-animate={animate} role="status" aria-label={activity}>
             <AssistantAvatar state={activity} />
           </span>}
           <h2>{isNew ? "New idea" : "Edit idea"}</h2>
@@ -537,7 +538,9 @@ export function IdeaDrawer({
                 onClick={generateScript}
                 disabled={!aiAvailable || aiPending || assistantState === 'offline' || !draft.title.trim()}
               >
-                <Icon name="edit_note" className="text-title-lg text-light-primary dark:text-dark-primary" />
+                <span className="loam-script-action-icon" aria-hidden="true">
+                  {aiPending ? <PadiLoading size="inline" animate={animate} /> : <Icon name="edit_note" className="text-title-lg text-light-primary dark:text-dark-primary" />}
+                </span>
                 <div className="flex flex-col">
                   <span className="font-title text-title-md">{aiPending ? 'Drafting…' : 'Draft a 30-second script'}</span>
                   <small className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -545,6 +548,7 @@ export function IdeaDrawer({
                   </small>
                 </div>
               </button>
+              <span className="loam-sr-only" role="status">{aiPending ? 'Drafting a script…' : ''}</span>
 
 
               <div className="loam-development">
