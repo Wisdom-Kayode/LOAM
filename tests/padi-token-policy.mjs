@@ -63,7 +63,7 @@ try {
   assert.equal((await legacyReserve(previous)).rows[0].admission, 'ok')
   await worker.query('select public.loam_finish_ai($1,$2,10,5,20)', [previous, legacyOwner])
   assert.equal((await legacyReserve(outstanding)).rows[0].admission, 'ok')
-  await admin.query(migration('20261228004140_padi_daily_token_budget.sql'))
+  await admin.query(migration('20261228010102_padi_daily_token_budget.sql'))
   assert.equal(await accountTokens(worker, legacyOwner), 1215)
   await worker.query('select public.loam_finish_ai($1,$2,42,30,20)', [outstanding, legacyOwner])
   assert.equal(await accountTokens(worker, legacyOwner), 215)
