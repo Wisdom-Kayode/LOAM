@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>LOAM dictation preview</title>
+</head>
+<body>
+  <main>
+    <img src="/logos/loam-wordmark-light.svg" width="120" alt="LOAM">
+    <h1>Dictation preview</h1>
+    <p>Record one clip and compare on-device Whisper Base with LOAM’s current offline recognizer. Neither model uploads your audio. The first run downloads the model files.</p>
+    <section aria-label="Audio input">
+      <button type="button" id="record">Start dictation</button>
+      <button type="button" id="stop" disabled>Stop</button>
+      <label for="file">Or choose an audio file</label>
+      <input id="file" type="file" accept="audio/*,.mp4,.m4a,.webm">
+      <p id="status" role="status">Ready to record.</p>
+      <p id="error" role="alert" hidden></p>
+    </section>
+    <div class="comparisons">
+      <section aria-labelledby="whisper-label">
+        <h2 id="whisper-label">Whisper Base</h2>
+        <button type="button" id="whisper-run" disabled>Run Whisper Base</button>
+        <p id="whisper" class="result"></p>
+      </section>
+      <section aria-labelledby="vosk-label">
+        <h2 id="vosk-label">Vosk Small</h2>
+        <button type="button" id="vosk-run" disabled>Run Vosk</button>
+        <p id="vosk" class="result"></p>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/src/dictationPreview.ts"></script>
+</body>
+</html>
