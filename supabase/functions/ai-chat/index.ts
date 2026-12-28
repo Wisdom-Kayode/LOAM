@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
+import { z } from 'npm:zod@3.25.76'
 import { assistantInput } from '../_shared/request-fields.ts'
 import { ANTHROPIC_VERSION, features, models, costMicroUsd } from '../_shared/ai-config.ts'
 
