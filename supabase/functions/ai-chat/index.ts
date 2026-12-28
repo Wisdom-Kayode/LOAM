@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
 import { z } from 'npm:zod@3.25.76'
 import { assistantInput } from '../_shared/request-fields.ts'
 import { ANTHROPIC_VERSION, features, models, costMicroUsd, padiOutputLimit } from '../_shared/ai-config.ts'
-import { padiGreetingReply, PADI_REQUEST_SEPARATOR } from '../_shared/padi-turn.ts'
+import { padiQuickReply, PADI_REPLY_VARIANTS, PADI_REQUEST_SEPARATOR } from '../_shared/padi-turn.ts'
 
 const env = (name: string) => Deno.env.get(name) ?? ''
 
@@ -73,8 +73,9 @@ Deno.serve(async (request) => {
     if (!parsed) return reply(400, { message: 'Invalid feature or input.' })
 
     const { feature, input, context, requestKey } = parsed
-    const greeting = padiGreetingReply(parsed)
-    if (greeting) return reply(200, { feature, text: greeting })
+    const fallbackVariant = Number.parseInt((requestKey ?? requestId).slice(-1), 16) % PADI_REPLY_VARIANTS
+    const quickReply = padiQuickReply(parsed, fallbackVariant)
+    if (quickReply) return reply(200, { feature, text: quickReply })
 
     const budget = Math.floor(Number(env('GLOBAL_DAILY_BUDGET_USD')) * 1_000_000)
     const key = (env('ANTHROPIC_API_KEY').trim() || env('LOAM_PLATFORM_CHAT').trim())

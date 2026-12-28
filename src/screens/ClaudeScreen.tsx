@@ -6,7 +6,7 @@ import { useConnectivity } from '../lib/connectivity'
 import { Modal } from '../components/Modal'
 import { Icon } from '../components/Icon'
 import { requestAi } from '../lib/ai'
-import { isPadiGreeting, PADI_INPUT_LIMIT, PADI_REQUEST_SEPARATOR } from '../../supabase/functions/_shared/padi-turn'
+import { padiQuickTurn, PADI_INPUT_LIMIT, PADI_REPLY_VARIANTS, PADI_REQUEST_SEPARATOR } from '../../supabase/functions/_shared/padi-turn'
 import { useEffect, useRef, useState } from 'react'
 import type {
 ChatMessage,
@@ -90,11 +90,12 @@ export function ClaudeScreen({
     setPending(true)
     setError('')
     try {
-      // Greetings need only the link hint. Keep the current request separate from earlier turns.
-      const greeting = isPadiGreeting(text)
+      // Greetings and clarifications do not need earlier chat text.
+      const quickTurn = padiQuickTurn(text)
+      const greeting = quickTurn === 'greeting'
       const available = PADI_INPUT_LIMIT - text.length - PADI_REQUEST_SEPARATOR.length
       let context: string | undefined
-      if (!greeting && available > 0) {
+      if (!quickTurn && available > 0) {
         const title = activeSession.ideaTitle ? ('Idea title: ' + activeSession.ideaTitle + '\n').slice(0, available) : ''
         const remaining = available - title.length
         const history = remaining > 0 ? activeSession.messages.slice(-8)
@@ -106,6 +107,7 @@ export function ClaudeScreen({
         feature: 'brainstorm', input: text, context,
         linkedIdea: greeting ? Boolean(activeSession.ideaId) : undefined,
         hasHistory: greeting ? activeSession.messages.length > 0 : undefined,
+        replyVariant: quickTurn ? Math.floor(activeSession.messages.length / 2) % PADI_REPLY_VARIANTS : undefined,
       }, request.current.signal)
       const timestamp = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
       const messages: ChatMessage[] = [
