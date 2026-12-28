@@ -272,7 +272,7 @@ export function IdeaDrawer({
         draft.angle && 'Creator angle: ' + draft.angle,
         draft.transcript && 'Original transcript: ' + draft.transcript,
       ].filter(Boolean).join('\n')
-      const script = await requestAi('script', input, aiRequest.current.signal)
+      const script = await requestAi({ feature: 'script', input }, aiRequest.current.signal)
       if (!mounted.current) return
       if (latestDraft.current.script?.trim() && !window.confirm('Replace the current script with the generated version?')) return
       setDraft((current) => ({ ...current, script, duration: '0:30' }))

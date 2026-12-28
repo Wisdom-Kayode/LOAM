@@ -6,6 +6,7 @@ import { useConnectivity } from '../lib/connectivity'
 import { Modal } from '../components/Modal'
 import { Icon } from '../components/Icon'
 import { requestAi } from '../lib/ai'
+import { isPadiGreeting, PADI_INPUT_LIMIT, PADI_REQUEST_SEPARATOR } from '../../supabase/functions/_shared/padi-turn'
 import { useEffect, useRef, useState } from 'react'
 import type {
 ChatMessage,
@@ -88,15 +89,23 @@ export function ClaudeScreen({
     const slowTimer = setTimeout(() => setSlow(true), 8000)
     setPending(true)
     setError('')
-    // Only include this conversation. Never truncate the user's latest request.
-    const history = activeSession.messages.slice(-8)
-      .map((message) => (message.sender === 'user' ? 'User: ' : 'Assistant: ') + message.text)
-      .join('\n')
-    const title = activeSession.ideaTitle ? 'Idea title: ' + activeSession.ideaTitle + '\n' : ''
-    const remaining = 4000 - text.length - title.length - '\nRequest: '.length
-    const input = remaining < 0 ? text : title + (remaining && history ? history.slice(-remaining) : '') + '\nRequest: ' + text
     try {
-      const reply = await requestAi('brainstorm', input, request.current.signal)
+      // Greetings need only the link hint. Keep the current request separate from earlier turns.
+      const greeting = isPadiGreeting(text)
+      const available = PADI_INPUT_LIMIT - text.length - PADI_REQUEST_SEPARATOR.length
+      let context: string | undefined
+      if (!greeting && available > 0) {
+        const title = activeSession.ideaTitle ? ('Idea title: ' + activeSession.ideaTitle + '\n').slice(0, available) : ''
+        const remaining = available - title.length
+        const history = remaining > 0 ? activeSession.messages.slice(-8)
+          .map(message => (message.sender === 'user' ? 'User: ' : 'Assistant: ') + message.text)
+          .join('\n').slice(-remaining) : ''
+        context = (title + history).trim() || undefined
+      }
+      const reply = await requestAi({
+        feature: 'brainstorm', input: text, context,
+        linkedIdea: greeting ? Boolean(activeSession.ideaId) : undefined,
+      }, request.current.signal)
       const timestamp = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
       const messages: ChatMessage[] = [
         { id: crypto.randomUUID(), sender: 'user', text, timestamp },
@@ -211,7 +220,7 @@ export function ClaudeScreen({
               ref={composer}
               aria-label="Message"
               placeholder={`Ask ${aiName}...`}
-              maxLength={4000}
+              maxLength={PADI_INPUT_LIMIT}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}

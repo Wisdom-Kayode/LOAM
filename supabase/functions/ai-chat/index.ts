@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
 import { z } from 'npm:zod@3.25.76'
 import { assistantInput } from '../_shared/request-fields.ts'
-import { ANTHROPIC_VERSION, features, models, costMicroUsd } from '../_shared/ai-config.ts'
+import { ANTHROPIC_VERSION, features, models, costMicroUsd, padiOutputLimit } from '../_shared/ai-config.ts'
+import { isPadiGreeting, PADI_REQUEST_SEPARATOR } from '../_shared/padi-turn.ts'
 
 const env = (name: string) => Deno.env.get(name) ?? ''
 
@@ -32,12 +33,6 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return reply(405, { message: 'Use POST.' })
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return reply(415, { message: 'Use JSON.' })
-  }
-  const budget = Math.floor(Number(env('GLOBAL_DAILY_BUDGET_USD')) * 1_000_000)
-  const key = (env('ANTHROPIC_API_KEY').trim() || env('LOAM_PLATFORM_CHAT').trim())
-    .replace(/^(?:ANTHROPIC_API_KEY\s*=\s*|Bearer\s+)/i, '').replace(/^(['"])(.*)\1$/, '$2').trim()
-  if (env('AI_ENABLED') !== 'true' || !key || !Number.isSafeInteger(budget) || budget <= 0) {
-    return reply(503, { message: 'Loam AI is resting. Try again later.' })
   }
   const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!token) return reply(401, { message: 'Sign in again.' })
@@ -77,32 +72,56 @@ Deno.serve(async (request) => {
     const parsed = assistantInput(body)
     if (!parsed) return reply(400, { message: 'Invalid feature or input.' })
 
-    const { feature, input } = parsed
+    const { feature, input, context, linkedIdea, requestKey } = parsed
+    if (feature === 'brainstorm' && isPadiGreeting(input)) {
+      return reply(200, {
+        feature,
+        text: linkedIdea ? 'Hi! Want to pick up where we left off?' : 'Hi! What can I help you with?',
+      })
+    }
+
+    const budget = Math.floor(Number(env('GLOBAL_DAILY_BUDGET_USD')) * 1_000_000)
+    const key = (env('ANTHROPIC_API_KEY').trim() || env('LOAM_PLATFORM_CHAT').trim())
+      .replace(/^(?:ANTHROPIC_API_KEY\s*=\s*|Bearer\s+)/i, '').replace(/^(['"])(.*)\1$/, '$2').trim()
+    if (env('AI_ENABLED') !== 'true' || !key || !Number.isSafeInteger(budget) || budget <= 0) {
+      return reply(503, { message: 'Loam AI is resting. Try again later.' })
+    }
+
     const config = features[feature]
-    const escaped = input.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    const outputLimit = padiOutputLimit(feature, input)
+    const prompt = context ? context + PADI_REQUEST_SEPARATOR + input : input
+    const escaped = prompt.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const upstreamBody = JSON.stringify({
       model: models[config.tier],
       system: config.system,
-      max_tokens: config.maxTokens,
+      max_tokens: outputLimit,
       messages: [{ role: 'user', content: '<user_input>' + escaped + '</user_input>' }],
     })
-    // Reserve both attempts. UTF-8 byte count plus overhead conservatively estimates input tokens.
-    const attemptCost = costMicroUsd(config.tier, new TextEncoder().encode(upstreamBody).length + 512, config.maxTokens)
+    // Reserve both attempts using the serialized input size plus message overhead.
+    const inputAllowance = new TextEncoder().encode(upstreamBody).length + 512
+    const attemptTokens = inputAllowance + outputLimit
+    const attemptCost = costMicroUsd(config.tier, inputAllowance, outputLimit)
     const admin = createClient(url, env('SUPABASE_SERVICE_ROLE_KEY'), options)
     const { data: admission, error } = await admin.rpc('loam_reserve_ai', {
       p_id: requestId, p_user: user.id, p_feature: feature, p_tier: config.tier,
-      p_cost: attemptCost * 2, p_budget: budget,
+      p_cost: attemptCost * 2, p_budget: budget, p_tokens: attemptTokens * 2,
+      p_request_key: requestKey ?? null,
     })
     if (error) throw error
     if (admission === 'burst') {
       headers.set('retry-after', '60')
       return reply(429, { message: 'Too many requests. Try again in a minute.' })
     }
-    if (admission === 'daily') {
+    if (admission === 'duplicate') return reply(409, { message: 'This request was already submitted.' })
+    if (admission === 'daily' || admission === 'tokens') {
       const reset = new Date()
       reset.setUTCHours(24, 0, 0, 0)
-      return reply(429, { remaining: 0, reset_at: reset.toISOString() })
+      return reply(429, {
+        reason: admission === 'tokens' ? 'token_limit' : 'request_limit',
+        remaining: 0, reset_at: reset.toISOString(),
+      })
     }
+    if (admission === 'budget') return reply(503, { reason: 'global_budget' })
     if (admission !== 'ok') return reply(503, { message: 'Loam AI is resting for today.' })
 
     let attempts = 0
@@ -144,13 +163,15 @@ Deno.serve(async (request) => {
     const { error: finishError } = await admin.rpc('loam_finish_ai', {
       p_id: requestId, p_user: user.id,
       p_in: result?.inputTokens ?? null, p_out: result?.outputTokens ?? null,
+      p_tokens: (attempts - 1) * attemptTokens + (result
+        ? result.inputTokens + result.outputTokens : rejected ? 0 : attemptTokens),
       p_cost: (attempts - 1) * attemptCost + (result
         ? costMicroUsd(config.tier, result.inputTokens, result.outputTokens)
         : rejected ? 0 : attemptCost),
     })
     if (finishError) throw finishError
     if (rejected) return reply(503, { message: 'Loam AI is temporarily unavailable.' })
-    if (!result) return reply(502, { message: 'Loam AI could not respond. Try again later.' })
+    if (!result?.text.trim()) return reply(502, { message: 'Loam AI could not respond. Try again later.' })
 
     const day = new Date().toISOString().slice(0, 10)
     const [profile, usage] = await Promise.all([
