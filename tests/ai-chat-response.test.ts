@@ -65,13 +65,31 @@ Deno.test('Padi routes each turn and accounts for provider attempts', async test
       Deno.env.set('AI_ENABLED', 'false')
       const alone = await send({ input: 'HI!!!' })
       const comma = await send({ input: 'Hey,' })
-      const linked = await send({ input: 'Hello, Padi! 👋', linkedIdea: true, context: 'Camera Bag Reset shot list' })
+      const first = await send({ input: 'I', linkedIdea: true, hasHistory: false })
+      const returning = await send({ input: 'I', linkedIdea: true, hasHistory: true })
       assert.equal(alone.status, 200)
       assert.equal(comma.status, 200)
-      assert.equal(linked.status, 200)
+      assert.equal(first.status, 200)
+      assert.equal(returning.status, 200)
       assert.equal((await alone.json()).text, 'Hi! What can I help you with?')
       assert.equal((await comma.json()).text, 'Hi! What can I help you with?')
-      assert.equal((await linked.json()).text, 'Hi! Want to pick up where we left off?')
+      assert.equal((await first.json()).text, 'Hi! How can I help with this idea?')
+      const returningText = 'Hi! Want to pick up where we left off, or work on something new?'
+      assert.equal((await returning.json()).text, returningText)
+      for (const body of [
+        { input: 'I', linkedIdea: true, hasHistory: true },
+        { input: 'Hello, Padi! 👋', linkedIdea: true, hasHistory: true },
+        { input: 'I', requestKey: crypto.randomUUID(), context: 'Idea title: Camera bag\nAssistant: Old script.' },
+        { input: 'Idea title: Camera bag\nAssistant: Old script.\nRequest: I' },
+        { input: 'Idea title: Camera bag\nAssistant: Old script.\nRequest: hi' },
+        { input: 'Idea title: Camera bag\n…end of a long old script.\nRequest: I' },
+      ]) {
+        const reply = await send(body)
+        assert.equal(reply.status, 200)
+        assert.equal((await reply.json()).text, returningText)
+      }
+      const legacyFirst = await send({ input: 'Idea title: Camera bag\n\nRequest: I' })
+      assert.equal((await legacyFirst.json()).text, 'Hi! How can I help with this idea?')
       assert.equal((await send({ input: 'hi' }, false)).status, 401)
       assert.equal(providerCalls.length, 0)
       assert.equal(reservations.length, 0)
@@ -82,14 +100,14 @@ Deno.test('Padi routes each turn and accounts for provider attempts', async test
     await test.step('a greeting with a request uses the provider, and only the new message sets reply length', async () => {
       const requestKey = crypto.randomUUID()
       const success = await send({
-        input: 'Hi, help me draft a hook.',
+        input: 'I need help drafting a hook.',
         context: 'Assistant: I can write a detailed tutorial.',
         requestKey,
       })
       assert.equal(success.status, 200)
       assert.equal((await success.json()).text, 'Try a workshop sketch.')
       assert.equal(providerCalls[0].max_tokens, 384)
-      assert.match(providerCalls[0].messages[0].content, /Request: Hi, help me draft a hook/)
+      assert.match(providerCalls[0].messages[0].content, /Request: I need help drafting a hook/)
       assert.equal(reservations[0].p_request_key, requestKey)
       assert.equal(settlements[0].p_tokens, 32)
 
@@ -115,6 +133,7 @@ Deno.test('Padi routes each turn and accounts for provider attempts', async test
       admission = 'ok'
       const reservationCount = reservations.length
       assert.equal((await send({ input: 'Hi!', role: 'admin', owner_id: 'another-user' })).status, 400)
+      assert.equal((await send({ input: 'I', hasHistory: 'yes' })).status, 400)
       assert.equal((await send({ input: 'A request', context: 'x'.repeat(4000) })).status, 400)
       assert.equal(reservations.length, reservationCount)
       assert.equal(providerCalls.length, 4)

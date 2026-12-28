@@ -7,6 +7,7 @@ test('Padi keeps greetings separate, saves both chats, and keeps an over-limit d
     if (!library) throw new Error('Supabase test dependency did not resolve')
     await route.fulfill({ contentType: 'application/javascript', body: `
       import { FunctionsHttpError } from ${JSON.stringify(library)}
+      import { padiGreetingReply } from '/supabase/functions/_shared/padi-turn.ts'
       const session = { user: { id: 'padi-fixture', email: 'ordinary@example.invalid' } }
       export const supabase = {
         auth: { getSession: async () => ({ data: { session } }),
@@ -21,7 +22,7 @@ test('Padi keeps greetings separate, saves both chats, and keeps an over-limit d
           if (body.input === 'Keep this unfinished thought') return { error: new FunctionsHttpError(
             Response.json({ reason: 'token_limit', reset_at: '2030-01-01T00:00:00Z' }, {status: 429})
           ) }
-          return { data: { text: body.linkedIdea ? 'Hi! Want to pick up where we left off?' : 'Hi! What can I help you with?' } }
+          return { data: { text: padiGreetingReply(body) } }
         } }
       }
     ` })
@@ -34,6 +35,8 @@ test('Padi keeps greetings separate, saves both chats, and keeps an over-limit d
             {id: 'first', sender: 'claude', text: 'Unfinished shot list details.', timestamp: '10:00'},
           ] },
         { id: 'standalone', title: 'Open chat', createdAt: '2026-12-28', updatedAt: 'Just now', messages: [] },
+        { id: 'fresh', title: 'Fresh idea chat', ideaId: 'fresh-idea', ideaTitle: 'Fresh idea',
+          createdAt: '2026-12-28', updatedAt: 'Just now', messages: [] },
       ]))
     }
   })
@@ -43,11 +46,12 @@ test('Padi keeps greetings separate, saves both chats, and keeps an over-limit d
   const input = page.getByRole('textbox', {name: 'Message', exact: true})
   const send = page.getByRole('button', {name: 'Send message', exact: true})
   const calls = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('padi-calls') ?? '[]'))
-  await input.fill('Hi!')
+  const returningText = 'Hi! Want to pick up where we left off, or work on something new?'
+  await input.fill('I')
   await send.click()
-  await expect(page.getByText('Hi! Want to pick up where we left off?', {exact: true})).toBeVisible()
+  await expect(page.getByText(returningText, {exact: true})).toBeVisible()
   const [linked] = await calls()
-  expect(linked).toMatchObject({ input: 'Hi!', linkedIdea: true })
+  expect(linked).toMatchObject({ input: 'I', linkedIdea: true, hasHistory: true })
   expect(linked).not.toHaveProperty('context')
   await expect(page.getByText('Unfinished shot list details.', {exact: true})).toBeVisible()
 
@@ -64,12 +68,25 @@ test('Padi keeps greetings separate, saves both chats, and keeps an over-limit d
   await page.evaluate(() => window.dispatchEvent(new Event('complete-padi-fixture')))
   await expect(page.getByText('Open with a useful surprise.', {exact: true})).toBeVisible()
 
+  await input.fill('I')
+  await send.click()
+  await expect(page.getByText(returningText, {exact: true})).toHaveCount(2)
+  await expect(page.getByText('Open with a useful surprise.', {exact: true})).toHaveCount(1)
+  expect((await calls()).at(-1)).not.toHaveProperty('context')
+
+  await page.getByRole('button', {name: 'Sessions', exact: true}).click()
+  await page.getByRole('button', {name: /Fresh idea chat/}).click()
+  await input.fill('I')
+  await send.click()
+  await expect(page.getByText('Hi! How can I help with this idea?', {exact: true})).toBeVisible()
+  expect((await calls()).at(-1)).toMatchObject({ input: 'I', linkedIdea: true, hasHistory: false })
+
   await page.getByRole('button', {name: 'Sessions', exact: true}).click()
   await page.getByRole('button', {name: /Open chat/}).click()
   await input.fill('hello')
   await send.click()
   await expect(page.getByText('Hi! What can I help you with?', {exact: true})).toBeVisible()
-  const standalone = (await calls())[2]
+  const standalone = (await calls()).at(-1)
   expect(standalone).toMatchObject({ input: 'hello', linkedIdea: false })
   expect(standalone).not.toHaveProperty('context')
 

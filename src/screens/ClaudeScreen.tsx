@@ -105,6 +105,7 @@ export function ClaudeScreen({
       const reply = await requestAi({
         feature: 'brainstorm', input: text, context,
         linkedIdea: greeting ? Boolean(activeSession.ideaId) : undefined,
+        hasHistory: greeting ? activeSession.messages.length > 0 : undefined,
       }, request.current.signal)
       const timestamp = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
       const messages: ChatMessage[] = [
